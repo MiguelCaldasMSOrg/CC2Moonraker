@@ -1,0 +1,73 @@
+{
+  "assembledOn": "2026-11-27",
+  "referenceOnly": true,
+  "sources": [
+    {
+      "name": "ElegooSlicer",
+      "repository": "https://github.com/elegooofficial/ElegooSlicer",
+      "revision": "2d507e39a96ab9562b35d06b23ef5df8fe613297",
+      "kind": "git-submodule",
+      "path": "external/ElegooSlicer",
+      "license": "AGPL-3.0",
+      "licensePath": "external/ElegooSlicer/LICENSE.txt"
+    },
+    {
+      "name": "CentauriCarbon2 firmware",
+      "repository": "https://github.com/elegooofficial/CentauriCarbon2",
+      "revision": "5a2ea7fc03e707552701b1a69f463699cbd39230",
+      "kind": "git-submodule",
+      "path": "external/CentauriCarbon2",
+      "license": "GPL-3.0",
+      "licensePath": "external/CentauriCarbon2/LICENSE"
+    },
+    {
+      "name": "elegoo-link",
+      "repository": "https://github.com/elegooofficial/elegoo-link",
+      "revision": "ec2d2269b588608a1b9ccb4ff9627ddb758ea482",
+      "kind": "git-submodule",
+      "path": "external/elegoo-link",
+      "license": "Apache-2.0",
+      "licensePath": "external/elegoo-link/LICENSE"
+    },
+    {
+      "name": "CBD SDCP v3",
+      "repository": "https://github.com/cbd-tech/SDCP-Smart-Device-Control-Protocol-V3.0.0",
+      "revision": "f977215761ee2e8c6d02ab06a68dc4d2b710a255",
+      "kind": "git-submodule",
+      "path": "docs/references/sdcp/upstream",
+      "license": null,
+      "licensingNote": "No explicit upstream license found. Retained as a pinned upstream Git reference, not relicensed or vendored into application source."
+    },
+    {
+      "name": "Moonraker documentation",
+      "repository": "https://github.com/Arksine/moonraker",
+      "revision": "b559b9a81161f958a43c2f527b6ad96f73310d5d",
+      "kind": "document-snapshot",
+      "path": "docs/references/moonraker/upstream",
+      "manifestPath": "docs/references/moonraker/snapshot.json",
+      "license": "GPL-3.0",
+      "licensePath": "docs/references/moonraker/upstream/LICENSE"
+    },
+    {
+      "name": "Klipper documentation",
+      "repository": "https://github.com/Klipper3d/klipper",
+      "revision": "7558e8c2f6f3f2ca4b5ff1ddd85d2b82f0c3881d",
+      "kind": "document-snapshot",
+      "path": "docs/references/klipper/upstream",
+      "manifestPath": "docs/references/klipper/snapshot.json",
+      "license": "GPL-3.0",
+      "licensePath": "docs/references/klipper/upstream/COPYING"
+    },
+    {
+      "name": "Community CC2 protocol compendium",
+      "repository": "https://github.com/danielcherubini/elegoo-homeassistant",
+      "revision": "ce9c1559cb439e8d77ba860d42572d3c2b404a26",
+      "kind": "document-snapshot",
+      "path": "docs/references/cc2-community/upstream",
+      "manifestPath": "docs/references/cc2-community/snapshot.json",
+      "license": "MIT",
+      "licensePath": "docs/references/cc2-community/upstream/LICENSE",
+      "authorityNote": "Community-derived research; secondary to vendor code and firmware-specific verification."
+    }
+  ]
+}

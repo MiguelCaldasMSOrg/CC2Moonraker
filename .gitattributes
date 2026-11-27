@@ -1,0 +1,12 @@
+* text=auto
+*.cs text eol=lf
+*.csproj text eol=lf
+*.slnx text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.ps1 text eol=lf
+*.pubxml text eol=lf
+*.yml text eol=lf
+docs/references/moonraker/upstream/** -text
+docs/references/klipper/upstream/** -text
+docs/references/cc2-community/upstream/** -text

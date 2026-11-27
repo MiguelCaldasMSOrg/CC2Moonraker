@@ -1,0 +1,53 @@
+{
+  "repository": "https://github.com/Klipper3d/klipper",
+  "revision": "7558e8c2f6f3f2ca4b5ff1ddd85d2b82f0c3881d",
+  "retrievedOn": "2026-11-27",
+  "license": "GPL-3.0",
+  "selection": "API server, status objects, G-code, configuration, command templates, architecture, MCU protocol background, overview, features, README.md, and COPYING",
+  "files": [
+    {
+      "path": "COPYING",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "path": "README.md",
+      "sha256": "c7ae8e02cf071128416163662b78bef1d3cba3517dda61933945e4741f816601"
+    },
+    {
+      "path": "docs/API_Server.md",
+      "sha256": "821c43b72531e3c6b963704d8a6f9f0648c9bad4c2ed31cb086d3cd2dddc2a68"
+    },
+    {
+      "path": "docs/Code_Overview.md",
+      "sha256": "4d9db44643a95715bf07ae7bc88c1e5a51e2fef0e6c3f728ccf244b8984d8029"
+    },
+    {
+      "path": "docs/Command_Templates.md",
+      "sha256": "0db90c7e7c2758b7303a08d568cbb2e6b555ab8e79bc46114e167a07992c791c"
+    },
+    {
+      "path": "docs/Config_Reference.md",
+      "sha256": "60129c218b0178e0c73b69d13342d93f37fa3d6b3e3d91b6ae0aa18036b32636"
+    },
+    {
+      "path": "docs/Features.md",
+      "sha256": "5f5b582a5c4e1340094d875bbe679252c5c93e531402e1abc667795c4667ff56"
+    },
+    {
+      "path": "docs/G-Codes.md",
+      "sha256": "963bdab047920e35d8b997b1a6da204269b5c6ebb63cf58dada21e1c65b43789"
+    },
+    {
+      "path": "docs/Overview.md",
+      "sha256": "8a10e89595c2ad80015ce4a7c547f2922a1296d4a0b50a2e4eae4ab07ce11f4d"
+    },
+    {
+      "path": "docs/Protocol.md",
+      "sha256": "7ec68603b7a6922b07771615db65ab0e752e7ecd4468d6c405592232e12239d5"
+    },
+    {
+      "path": "docs/Status_Reference.md",
+      "sha256": "05b74ee40a9985c13c1315330f8b245307a29b5e565ef35eac2e3ca249548b17"
+    }
+  ]
+}

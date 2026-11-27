@@ -1,0 +1,173 @@
+{
+  "repository": "https://github.com/Arksine/moonraker",
+  "revision": "b559b9a81161f958a43c2f527b6ad96f73310d5d",
+  "retrievedOn": "2026-11-27",
+  "license": "GPL-3.0",
+  "selection": "Complete upstream docs tree, README.md, LICENSE, and mkdocs.yml",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "605e9047a563c5c8396ffb18232aa4304ec56586aee537c45064c6fb425e44ad"
+    },
+    {
+      "path": "README.md",
+      "sha256": "372f8d3ed2b81eb63da0edf3fde592d9d5f0ca489592c4c5336cba5c17449b82"
+    },
+    {
+      "path": "docs/api_changes.md",
+      "sha256": "4a53dbc0ad739f66d1d2c5c7969f37b09f27ab359b09f17427bb89e43cb9e815"
+    },
+    {
+      "path": "docs/changelog.md",
+      "sha256": "cf3115d2447e6aad54c438616b7e2db7365409c9dc4e928a539bd5f8a0b3b880"
+    },
+    {
+      "path": "docs/components.md",
+      "sha256": "df1200adf69880a10cfea0618b057d35510239f50e89b0d4b36e6bdb83e9ad6e"
+    },
+    {
+      "path": "docs/configuration.md",
+      "sha256": "5c9f543d0fdfbbd1b74003b377859789130b3e8c91b72b08fa55ef6581f4adda"
+    },
+    {
+      "path": "docs/contributing.md",
+      "sha256": "5d840b1c7ac051f540ba1b0b28229cf5dbc8bb9e391f9a552a1e618c18176465"
+    },
+    {
+      "path": "docs/dev_changelog.md",
+      "sha256": "fc0d3ec9ad0755240ea204c830b44c6fba89450eb91859a36d56e7f3f5619423"
+    },
+    {
+      "path": "docs/developer-certificate-of-origin",
+      "sha256": "53a0a460f8eccb279580aa16013c5f98936eba73554d267632f5ea83d8e890b1"
+    },
+    {
+      "path": "docs/dictionaries/moonraker.txt",
+      "sha256": "3b4206dfd1c8af69c74d5a8579df5569661806b6c3759a64f16c65342379b57a"
+    },
+    {
+      "path": "docs/doc-requirements.txt",
+      "sha256": "3fb2fede0391ae0bdc741f55f537c29a057018b37e2005a3b86e7aa8e833ec67"
+    },
+    {
+      "path": "docs/example-home-assistant-extended.yaml",
+      "sha256": "861078f82c5a8d91caac83c94a7e24f426be3a1c6da79b279df54ccbfe7c9ebf"
+    },
+    {
+      "path": "docs/example-home-assistant.yaml",
+      "sha256": "8af8a2b8d7d98b1c13be9171628193caa6e54765f042f96c8328c407b8b8915d"
+    },
+    {
+      "path": "docs/external_api/announcements.md",
+      "sha256": "ca1e98dbd3383f421d05440ab4e9a58f809eced6620058a67106379727b706e1"
+    },
+    {
+      "path": "docs/external_api/authorization.md",
+      "sha256": "dd732bf430c67b1cf4a157a946efd8f62f2c3874dc3ceb46b0b3c531d089670c"
+    },
+    {
+      "path": "docs/external_api/database.md",
+      "sha256": "3552a04dff5b130d69d35884338ded3dba591ce37b6f320773958a633f5c7ab4"
+    },
+    {
+      "path": "docs/external_api/devices.md",
+      "sha256": "097d66aaad9b2a8bbb36442f08b8bc9f187550cf6e2b779c576989db27cdfdc6"
+    },
+    {
+      "path": "docs/external_api/extensions.md",
+      "sha256": "9ad62a483238d3c3ed5fefa88771ee28f730d1aba8a1c91c74b160da8b28e6e5"
+    },
+    {
+      "path": "docs/external_api/file_manager.md",
+      "sha256": "ab0eba75b0a847f2e038d4cf336f55a316339bdd7ae68fe77a32e14a587c883f"
+    },
+    {
+      "path": "docs/external_api/history.md",
+      "sha256": "ffd4f8de365029a77bb8517c3aed91e0c0b62a24ab056ff65e89df8659f8d9af"
+    },
+    {
+      "path": "docs/external_api/integrations.md",
+      "sha256": "ba66e489de9ce6fb125dad1a5ac1abf99052d94aa84d0a769d580b735bec7868"
+    },
+    {
+      "path": "docs/external_api/introduction.md",
+      "sha256": "506a2b6d085f5dcec0be747ff48ccce096e32a15f8c9d91d77235439a6308ff2"
+    },
+    {
+      "path": "docs/external_api/job_queue.md",
+      "sha256": "2e708a847f0a9d06a131f5515efdf696f5396f1b027ddb938b4481b00ec111ec"
+    },
+    {
+      "path": "docs/external_api/jsonrpc_notifications.md",
+      "sha256": "f4b5a35a900ecb8d257532eecd9baf9d7d67eedae7d5da3d97f0204a3797a8ce"
+    },
+    {
+      "path": "docs/external_api/machine.md",
+      "sha256": "a35ad9b9515ec07ebf830e5714e40dd9ca77e7ae40ae976d3adbb648e454f909"
+    },
+    {
+      "path": "docs/external_api/printer.md",
+      "sha256": "67615cd4c09221f8f550af57235d7ef09361d96e58a9a9ad1074b40fcd99df02"
+    },
+    {
+      "path": "docs/external_api/server.md",
+      "sha256": "eed4428002af4bff9a6a903aa27d71c7e42a3d895dc413fb566f57c4c75c3768"
+    },
+    {
+      "path": "docs/external_api/update_manager.md",
+      "sha256": "cdf0ee105dd022436331e87b05573e7a1950a10345eeab7a6eb9db7c3f40165a"
+    },
+    {
+      "path": "docs/external_api/webcams.md",
+      "sha256": "5a3aef966b9fafe96d6cb332c2082585f51a2b71bdfe5ecbe253575152643277"
+    },
+    {
+      "path": "docs/index.md",
+      "sha256": "a87bfb243d782a9de12bbaff90fa8ed515ceab0992caedb5b7464eeec51c5fbd"
+    },
+    {
+      "path": "docs/installation.md",
+      "sha256": "3d31f5f5f65b32363f5d52beecac408a4bb0e3b3aba55daf2198abc951fc66a9"
+    },
+    {
+      "path": "docs/moonraker.conf",
+      "sha256": "34791e82dbc208b86a1b9112092fbf7046cbe9359c33d31764d08781af88ca58"
+    },
+    {
+      "path": "docs/printer_objects.md",
+      "sha256": "caf323962177a5b8aa4b2eff9f4cccdffe6856e8cd21c50cd1a62124b17e6c75"
+    },
+    {
+      "path": "docs/pymdown-extras/collapse_code.py",
+      "sha256": "e7ce62bb084cc88db0dcb50a6e31b37739370a2e29aefdcf561f01fb0a6cce3b"
+    },
+    {
+      "path": "docs/pymdown-extras/setup.py",
+      "sha256": "61a0a43c6cf72882efc39c1e494a7262f853e341ebf8606021b8e118431063ea"
+    },
+    {
+      "path": "docs/src/css/extra-950ac449d4.css",
+      "sha256": "62af21949cdea072bf2a184c30c777f715f54f459c3b10962c389ec09d19ca8d"
+    },
+    {
+      "path": "docs/src/css/extra-950ac449d4.css.map",
+      "sha256": "525d9a56ebcb8a2335abc16db380aeb687307179ab2578fdaf151326e4ff4b72"
+    },
+    {
+      "path": "docs/src/js/compact-tables-qqTQvuZ9.js",
+      "sha256": "0521118b21be006841351b78fc8258471ab4ec55db6feb69338a2db3cae3b77e"
+    },
+    {
+      "path": "docs/src/js/compact-tables-qqTQvuZ9.js.map",
+      "sha256": "2ae25192757a4bc5014a0644560d14c639cdd7b319769f45639af8143ee72343"
+    },
+    {
+      "path": "docs/user_changes.md",
+      "sha256": "4919c8ca29afae8ec272d265cdc9121ea269113843e89c2a22e6289d08e75fe7"
+    },
+    {
+      "path": "mkdocs.yml",
+      "sha256": "bd0082de6f6d4b5ac9784be00beadc71c7611265f4cd100409d26d0b6854c9a7"
+    }
+  ]
+}

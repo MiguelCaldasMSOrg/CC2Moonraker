@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/danielcherubini/elegoo-homeassistant",
+  "revision": "ce9c1559cb439e8d77ba860d42572d3c2b404a26",
+  "retrievedOn": "2026-11-27",
+  "license": "MIT",
+  "selection": "CC2_PROTOCOL.md and original LICENSE; community-derived evidence, not an official vendor specification",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "fa6123443b5fb2e7629b99c1d60c98f206e9c8094da419ee80882ebbf7f0772e"
+    },
+    {
+      "path": "docs/CC2_PROTOCOL.md",
+      "sha256": "5e8f6c7aa16cf93217341a1a3eb2bb441aadd49730cd6716fe0619d5d2007037"
+    }
+  ]
+}

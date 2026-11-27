@@ -1,0 +1,16 @@
+[submodule "external/ElegooSlicer"]
+	path = external/ElegooSlicer
+	url = https://github.com/elegooofficial/ElegooSlicer.git
+	shallow = true
+[submodule "external/CentauriCarbon2"]
+	path = external/CentauriCarbon2
+	url = https://github.com/elegooofficial/CentauriCarbon2.git
+	shallow = true
+[submodule "external/elegoo-link"]
+	path = external/elegoo-link
+	url = https://github.com/elegooofficial/elegoo-link.git
+	shallow = true
+[submodule "docs/references/sdcp/upstream"]
+	path = docs/references/sdcp/upstream
+	url = https://github.com/cbd-tech/SDCP-Smart-Device-Control-Protocol-V3.0.0.git
+	shallow = true

@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-publish:
+    name: Build and publish (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+          - os: ubuntu-latest
+            platform: linux
+          - os: macos-latest
+            platform: osx
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build CC2Moonraker.slnx --configuration Release --verbosity minimal
+
+      - name: Publish self-contained executables
+        run: |
+          foreach ($architecture in @('x64', 'arm64')) {
+            $rid = '${{ matrix.platform }}-' + $architecture
+            $output = Join-Path artifacts $rid
+            dotnet publish CC2Moonraker.csproj --configuration Release --runtime $rid -p:PublishProfile=SelfContained --output $output --verbosity minimal
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Smoke-test native executable
+        run: |
+          $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          $rid = '${{ matrix.platform }}-' + $architecture
+          $executable = if ($IsWindows) { 'CC2Moonraker.exe' } else { 'CC2Moonraker' }
+          $binary = Join-Path (Join-Path artifacts $rid) $executable
+          & (Join-Path scripts Test-Host.ps1) -ExecutablePath $binary
+
+      - name: Check application content isolation
+        run: |
+          $items = dotnet msbuild CC2Moonraker.csproj -nologo -getItem:Compile,Content | Out-String | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $unexpected = @($items.Items.Compile) + @($items.Items.Content) | Where-Object { $_.Identity -match '^(docs|external|artifacts|packages)[\\/]' }
+          if ($unexpected) { throw 'Reference or private artifact files entered application build items.' }
+
+      - name: Package executables
+        run: |
+          New-Item -ItemType Directory -Path packages | Out-Null
+          foreach ($architecture in @('x64', 'arm64')) {
+            $rid = '${{ matrix.platform }}-' + $architecture
+            $output = Join-Path artifacts $rid
+            if ($IsWindows) {
+              Compress-Archive -Path (Join-Path $output '*') -DestinationPath (Join-Path packages "CC2Moonraker-$rid.zip")
+            } else {
+              tar -czf (Join-Path packages "CC2Moonraker-$rid.tar.gz") -C $output .
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CC2Moonraker-${{ matrix.platform }}
+          path: packages/
+          if-no-files-found: error
