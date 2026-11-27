@@ -7,6 +7,7 @@ inputs and is not a linked dependency of the executable.
 
 | Reference | Upstream license | Original notice |
 | --- | --- | --- |
+| OrcaSlicer source submodule | GNU AGPL v3 | `external\OrcaSlicer\LICENSE.txt` |
 | ElegooSlicer source submodule | GNU AGPL v3 | `external\ElegooSlicer\LICENSE.txt` |
 | CentauriCarbon2 firmware source submodule | GNU GPL v3 | `external\CentauriCarbon2\LICENSE` |
 | elegoo-link SDK source submodule | Apache License 2.0 | `external\elegoo-link\LICENSE` |

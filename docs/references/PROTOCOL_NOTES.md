@@ -81,6 +81,49 @@ CC2 SDK supplies the printer-facing contract. The bridge must explicitly map
 units, enums, capabilities, state transitions, subscriptions, and errors.
 Unsupported Moonraker features must not receive fabricated success responses.
 
+## OrcaSlicer is the first client, not the API boundary
+
+The pinned OrcaSlicer source has a native `htMoonraker` print-host option and a
+registered `MoonrakerPrinterAgent`. Both use the configured host URL. They do
+not require the API service to be physically installed on the printer.
+
+Important client contracts found in that source are:
+
+| Area | Requests | Compatibility requirement |
+| --- | --- | --- |
+| Connection | `GET /server/info` | A Moonraker-shaped `result` with meaningful `klippy_state`; the REST connection check requires this field but does not require `ready`. |
+| Storage | `GET /server/files/roots`; `GET /server/files/directory?path=gcodes` | Writable-root permissions and directory `disk_usage.free`, with correct JSON envelopes. |
+| Upload | `POST /server/files/upload` | Multipart `file`, `root`, `print`, and optional `plateindex`; the upload response is a bare object with top-level `item.path`, `print_started`, and `print_queued`. |
+| Print/control | `POST /printer/print/start`; `POST /printer/gcode/script` | Real operation/acknowledgment semantics. The native agent also starts files through `SDCARD_PRINT_FILE` and sends G-code such as `PAUSE`, `RESUME`, and `CANCEL_PRINT`. |
+| State | `GET /printer/objects/list`; `GET /printer/objects/query` | Correct object discovery and `result.status` for `print_stats`, `virtual_sdcard`, heaters, fans, toolhead, and other available objects. |
+| Events | `/websocket`; `server.connection.identify`; `printer.objects.subscribe` | JSON-RPC request IDs, initial subscription state, status deltas, and Klippy lifecycle notifications. |
+| Optional filament inventory | `GET /server/database/item?namespace=lane_data`; queries for `mmu` or `box` | Firmware-/integration-dependent data; a potential Canvas interoperability surface, not evidence that Happy Hare or CFS is installed. |
+| Embedded WebUI | `print_host_webui`, falling back to `print_host` | A browser frontend is separate from the Moonraker API. A full Device-tab experience may need a compatible frontend such as Mainsail or Fluidd. |
+
+The REST uploader skips its fallback print-start request when `print_started`
+or `print_queued` is true. Incorrect flags can cause duplicate starts or suppress
+the only start request. The native agent's upload-only path instead sends
+`print=false` and may start the resulting file through the G-code endpoint.
+Both paths matter; three superficially matching endpoints are not complete
+OrcaSlicer interoperability.
+
+These findings are from the recorded current-main snapshot, not a certification
+of every released OrcaSlicer version. The upstream client tests supply useful
+behavior references, but no third-party implementation is copied into this
+application.
+
+The target remains the broader Moonraker contract. File metadata, authorization,
+database, history, queues, and other host-owned services can be added without
+requiring equivalent printer-side services. Printer state and hardware commands
+need accurate CC2 mappings. A general G-code endpoint cannot be assumed merely
+because CC2's internal firmware has a G-code engine.
+
+The pinned CC2 SDK's command table comments out several control/file mappings.
+This neither proves that the firmware lacks those operations nor establishes
+that the SDK implements them. Cross-check the bundled slicer Device page and
+community observations, then verify supported operations on the targeted
+firmware before exposing them as successful Moonraker operations.
+
 ## Evidence still required during implementation
 
 Verify authentication/network mode, stock-versus-community firmware behavior,

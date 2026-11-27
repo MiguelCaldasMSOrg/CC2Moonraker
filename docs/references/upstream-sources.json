@@ -3,6 +3,16 @@
   "referenceOnly": true,
   "sources": [
     {
+      "name": "OrcaSlicer",
+      "repository": "https://github.com/OrcaSlicer/OrcaSlicer",
+      "revision": "2cfda4e4ece0efae6816c8ad464f645fa97494b2",
+      "kind": "git-submodule",
+      "path": "external/OrcaSlicer",
+      "license": "AGPL-3.0",
+      "licensePath": "external/OrcaSlicer/LICENSE.txt",
+      "authorityNote": "Official initial client reference, pinned from current main; not a guarantee of identical behavior in every released OrcaSlicer version."
+    },
+    {
       "name": "ElegooSlicer",
       "repository": "https://github.com/elegooofficial/ElegooSlicer",
       "revision": "2d507e39a96ab9562b35d06b23ef5df8fe613297",

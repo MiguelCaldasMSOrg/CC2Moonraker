@@ -14,3 +14,7 @@
 	path = docs/references/sdcp/upstream
 	url = https://github.com/cbd-tech/SDCP-Smart-Device-Control-Protocol-V3.0.0.git
 	shallow = true
+[submodule "external/OrcaSlicer"]
+	path = external/OrcaSlicer
+	url = https://github.com/OrcaSlicer/OrcaSlicer.git
+	shallow = true

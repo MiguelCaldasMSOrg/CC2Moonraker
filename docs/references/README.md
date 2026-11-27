@@ -11,13 +11,16 @@ claim that every undocumented stock-firmware behavior is known.
    contract.
 3. Use Moonraker's public API and Klipper status references to define the
    client-facing contract.
-4. Check the community CC2 compendium for firmware-dependent observations,
+4. Read OrcaSlicer's native Moonraker client as the first interoperability target,
+   not as the definition of the entire API.
+5. Check the community CC2 compendium for firmware-dependent observations,
    then verify those observations against official code and authorized devices.
 
 ## Sources
 
 | Area | Local location | Authority and scope |
 | --- | --- | --- |
+| OrcaSlicer client | `external\OrcaSlicer` | Official initial acceptance client: native Moonraker print-host and printer-agent implementations, HTTP/WebSocket calls, and mock-server tests. AGPL v3. |
 | CC2 network SDK | `external\elegoo-link` | Official Elegoo SDK: discovery, MQTT, registration, heartbeat, command mapping, HTTP transfer, and status normalization. Apache-2.0. |
 | Slicer usage | `external\ElegooSlicer` | Official ElegooSlicer source, including its SDK integration and bundled LAN Device page. AGPL v3. |
 | Printer firmware | `external\CentauriCarbon2` | Complete published official firmware release tree: application, MCU, internal webhooks, Canvas, and printer-state logic. GPL v3. This is not a guarantee that every stock-image binary is published. |
@@ -49,8 +52,26 @@ than rewritten to match this project's formatting.
   [API changes](moonraker/upstream/docs/api_changes.md):
   data shapes, component configuration, and compatibility history.
 
-The complete external API set is included, even where CC2Moonraker may never
-implement a component. Inclusion is not a compatibility claim.
+The complete external API set is included, including components that the initial
+OrcaSlicer client does not use. Inclusion is not a current compatibility claim.
+
+## OrcaSlicer reading order
+
+- `external\OrcaSlicer\src\slic3r\Utils\PrintHost.cpp`: native Moonraker host
+  selection and independent WebUI URL configuration.
+- `external\OrcaSlicer\src\slic3r\Utils\Moonraker.cpp` and `.hpp`: connection
+  checking, upload/storage behavior, print-start fallback, and API-key handling.
+- `external\OrcaSlicer\src\slic3r\Utils\MoonrakerPrinterAgent.cpp` and `.hpp`:
+  object queries, G-code commands, upload/print control, WebSocket
+  identification/subscriptions, status notifications, and optional filament data.
+- `external\OrcaSlicer\src\slic3r\Utils\NetworkAgentFactory.cpp`: built-in
+  Moonraker printer-agent registration.
+- `external\OrcaSlicer\tests\slic3rutils\test_moonraker_printer_agent.cpp` and
+  `test_moonraker_filament_sources.cpp`: mock-server and client-behavior references.
+
+The inspected source is a pinned current `main` snapshot. Establish a specific
+released/installed OrcaSlicer version when validating interoperability; do not
+assume every release has precisely the same client paths.
 
 ## Klipper reading order
 
@@ -74,8 +95,8 @@ Initialize source references with `git submodule update --init --recursive`.
 Review source/license changes before advancing pins, then update the manifests
 and notes in the same change. Do not automatically track upstream branch tips.
 
-Slicer's dependency declaration follows the SDK's `origin/main`; this collection
-pins both repositories explicitly so research is reproducible.
+ElegooSlicer's dependency declaration follows the SDK's `origin/main`; this
+collection pins both repositories explicitly so research is reproducible.
 
 Raw live-device observations belong in Git-ignored `artifacts`, not here.
 Never publish device identifiers, access codes, or captures as part of a

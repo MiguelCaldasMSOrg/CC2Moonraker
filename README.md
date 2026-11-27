@@ -9,6 +9,19 @@ with a different message contract from classic SDCP. Both protocol references
 are retained; the implementation must follow the CC2 adapter, not assume the
 original Centauri Carbon's SDCP commands apply.
 
+## Compatibility objective
+
+Present a faithful Moonraker-compatible printer interface to clients configured
+with the bridge's address. Whether the API runs on the printer or on a separate
+host should not change the client-facing contract.
+
+OrcaSlicer interoperability is the first objective, not the feature ceiling.
+The architecture should support additional Moonraker APIs that OrcaSlicer does
+not use. This means implementing real state, file/job semantics, notifications,
+authentication, and errors, not an Orca-specific mock that merely passes a
+connection check. Printer-dependent features remain limited by what CC2's
+interfaces actually expose; host-owned features can be implemented by the bridge.
+
 ## Current status
 
 This repository is the development foundation, **not a working printer bridge
@@ -93,9 +106,11 @@ labeled community CC2 protocol compendium. Snapshots retain original licenses,
 source revisions, and SHA-256 manifests.
 
 `external` contains pinned, reference-only source submodules for official
-ElegooSlicer, the CentauriCarbon2 firmware release, and the Apache-licensed
-elegoo-link SDK. They are not application dependencies and are not built by
-this solution. Git LFS binaries were not fetched for these source checkouts.
+OrcaSlicer, ElegooSlicer, the CentauriCarbon2 firmware release, and the
+Apache-licensed elegoo-link SDK. They are not application dependencies and are
+not built by this solution. Git LFS binaries were not fetched for these source
+checkouts. The reference notes inventory OrcaSlicer's actual Moonraker calls
+without restricting the intended API to that subset.
 
 ## Hosting boundary
 
