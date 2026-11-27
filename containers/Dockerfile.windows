@@ -11,7 +11,7 @@ FROM mcr.microsoft.com/windows/servercore:ltsc2025 AS runtime-base
 SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop';"]
 WORKDIR C:\app
 RUN New-Item -ItemType Directory -Path C:\data | Out-Null; `
-    icacls C:\data /grant 'ContainerUser:(OI)(CI)M'; `
+    icacls C:\data /grant '*S-1-5-93-2-2:(OI)(CI)M'; `
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ENV ASPNETCORE_URLS=http://+:7125 `
     Bridge__DataDirectory=C:\data `

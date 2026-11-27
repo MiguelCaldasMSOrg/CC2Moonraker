@@ -31,9 +31,15 @@ JSON-RPC, persistent bridge-owned G-code files/settings, file transfer, and a
 bounded set of printer command translations.
 
 OrcaSlicer/Mainsail client shapes and a local CC2 simulator are used for
-validation. Authenticated physical-printer operation still requires testing
-with the target firmware and the owner's access code. Simulator success is
-not certification of stock-firmware behavior or complete Moonraker coverage.
+validation. Stock CC2 firmware **02.01.01.13** has also been exercised for
+authenticated LAN registration, file transfer/readback/deletion, heater warmup,
+fan controls, XYZ homing, and live notifications. Three explicitly approved
+small PLA jobs verified Canvas tray-0 loading/mapping, actual completion,
+pause, resume, and cancel. Resume/cancel exposed an acknowledgment-timeout
+mismatch; the longer vendor control window passed the physical retest.
+Stock idle telemetry also clears the finished job fields; the bridge now
+retains observed terminal outcomes, with fail-before/pass-after regressions.
+Simulator success is not certification of complete Moonraker coverage.
 
 | Endpoint | Purpose |
 | --- | --- |
@@ -81,12 +87,18 @@ arbitrary Klipper printer profile suitable for CC2 firmware.
 | State | Available heaters/fans, print state/progress, toolhead position, and Canvas inventory; missing coordinate transforms are not fabricated. |
 | Moonraker API | Server/printer information, object query/subscription, client identification, lifecycle/status notifications, upload/download, directory/list/metadata, database settings, temperature/G-code stores, and host information. |
 | Commands | Start/pause/resume/cancel; G28; M104/M140/M106/M107; supported SET_HEATER_TEMPERATURE/SET_FAN_SPEED; SDCARD_PRINT_FILE. Scripts are prevalidated before sending anything. |
-| G-code storage | Files are owned by the bridge. Upload-only stores locally; starting a job transfers verified MD5/chunk ranges to CC2 before requesting start. Directly uploaded printer files are not yet imported. |
+| G-code storage | Files are owned by the bridge. Connected uploads transfer verified MD5/chunk ranges to CC2 before returning, while upload-only never starts a job. A per-connection cache avoids transferring the same file again during Orca's short print-start request. Offline uploads store locally. Directly uploaded printer files are not yet imported. |
 | Canvas | Read-only inventory and an optional explicit `Bridge:SlotMap`. Multi-tool jobs without a complete mapping are rejected, not silently assigned to a tray. Actual firmware mapping behavior needs verification. |
 
 Missing acknowledgments and failed transfers produce errors; control requests
 are **never automatically retried**. A missing acknowledgment may mean the
 printer performed the action, so inspect its state before manually retrying.
+Resume and cancel use `Bridge__ControlTimeoutSeconds` (default 60 seconds),
+matching the vendor Device page's longer control window; status/discovery
+requests retain the shorter `Bridge__RequestTimeoutSeconds` timeout.
+For large files saved while the printer was offline, re-upload after it connects
+before starting through OrcaSlicer; its print-start timeout is shorter than its
+upload timeout. Transfer caches are invalidated on reconnect or file changes.
 
 **Do not rely on Mainsail's Emergency Stop button:** no verified CC2 emergency
 stop translation is implemented. That endpoint returns an explicit error;
@@ -101,7 +113,63 @@ container volume. These generated data files are runtime state, not deployment
 dependencies. A single executable is the deployment payload; native runtime
 libraries may be extracted to the OS temporary directory by .NET.
 
+## Verification
+
+The simulator runner never contacts a physical printer:
+
+```powershell
+python scripts\test_integration.py artifacts\win-x64\CC2Moonraker.exe
+```
+
+The explicit hardware runner uses a private credential file and saves captures
+locally. Keep both under the Git-ignored `artifacts` directory:
+
+```powershell
+python scripts\test_live.py --printer-host "<printer address>" `
+  --access-code-file artifacts\printer-access-code.txt `
+  --output artifacts\device-probes\hardware.json `
+  --executable artifacts\win-x64\CC2Moonraker.exe --files --controls --motion
+```
+
+`--files` uploads more than one chunk, replaces the file, compares downloaded
+printer bytes, and deletes only its own test file. `--controls` checks heater
+warmup and fan feedback, then restores the previous targets and fan settings.
+`--motion` homes XYZ and checks exported position; ensure the build plate is
+clear. Stock firmware may warm the nozzle while homing. None of these switches
+starts a print or performs extrusion/filament loading.
+
+Installed OrcaSlicer **2.5.2** and ElegooSlicer **1.5.3.5** passed their native
+Moonraker connection and upload-only flows using isolated profiles. Uploaded
+printer bytes were compared with the bridge copy, and upload-only left the
+printer idle. Physical job lifecycle tests used actual OrcaSlicer-generated
+CC2 G-code. The native GUI's combined Upload and Print button was not exercised
+as an additional print. Embedded Mainsail displayed real temperatures and sent
+a fan command with verified physical feedback.
+
+Resume/cancel may take longer than a status query; their default control
+timeout is 60 seconds. Completed/cancelled print status and filename remain
+available after stock firmware clears its idle telemetry. New jobs and
+disconnects invalidate the retained outcome rather than reusing stale state.
+
+CC2's flattened position fields are exported as `toolhead.position`, including
+firmware that names the extrusion coordinate `extruder` rather than `e`.
+They do not establish Klipper's G-code coordinate transforms. Mainsail's
+coordinate, jog, Z-offset, and machine-limit controls are therefore not fully
+supported; do not mistake its default coordinate display for measured positions.
+
+The current transport implements direct LAN MQTT, not Elegoo's cloud service.
+The printer's LAN-only setting disables Elegoo cloud/app access. Concurrent
+direct-LAN/cloud control has not been verified on stock firmware.
+
 ## Development
+
+Project-owned C# uses 1TBS, braces around every control-flow body, two-space
+indentation, and no tabs. `.editorconfig` records these rules. Apply them with:
+
+```powershell
+dotnet format style CC2Moonraker.csproj --diagnostics IDE0011 --no-restore
+dotnet format whitespace CC2Moonraker.csproj --no-restore
+```
 
 Install a stable .NET 10 SDK, or open `CC2Moonraker.slnx` in Visual Studio 2026
 with the ASP.NET/web development workload.
@@ -151,9 +219,10 @@ its source/licenses, dependencies, and the .NET/ASP.NET Core runtimes.
 Supported OS versions and native OS dependencies still apply.
 The Linux targets above use glibc, not Alpine Linux's musl.
 
-The CI workflow builds on Windows, Linux, and macOS, publishes all six targets,
-and smoke-tests each runner's native executable. ARM64/x64 cross-published
-artifacts that do not match a runner are built but not executed there.
+The CI workflow builds on native x64 and ARM64 Windows, Linux, and macOS
+runners, publishes all six targets, and runs the isolated-host and simulator
+tests on each native executable. Runner architecture is checked explicitly;
+cross-published artifacts are not mistaken for native execution evidence.
 Windows packages use ZIP; Linux/macOS packages use tar.gz to preserve executable
 permissions. Build outputs, local SDKs, and development credentials are excluded
 from Git. Reference trees and local artifacts are also excluded from application

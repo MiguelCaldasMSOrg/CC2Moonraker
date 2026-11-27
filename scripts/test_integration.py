@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 import zipfile
 
 
@@ -78,10 +79,12 @@ class FakePrinter:
         self.lock = threading.Lock()
         self.commands = []
         self.files = {}
+        self.chunks = 0
         self.reject_upload = False
         self.malformed_upload = False
         self.reject_method = None
         self.skip_method = None
+        self.delayed_method = None
         self.status = {
             "error_code": 0,
             "machine_status": {"status": 1, "sub_status": 0, "exception_status": [], "progress": 0},
@@ -99,13 +102,22 @@ class FakePrinter:
         class MqttHandler(socketserver.BaseRequestHandler):
             def handle(self):
                 client_id = ""
+                send_lock = threading.Lock()
+
+                def send_response(packet):
+                    try:
+                        with send_lock:
+                            self.request.sendall(packet)
+                    except OSError:
+                        return
+
                 try:
                     while True:
                         kind, payload = mqtt_read(self.request)
                         if kind >> 4 == 1:
                             assert payload[:6] == b"\x00\x04MQTT"
                             assert payload[6] == 4, "The printer requires MQTT 3.1.1."
-                            self.request.sendall(b"\x20\x02\x00\x00")
+                            send_response(b"\x20\x02\x00\x00")
                         elif kind >> 4 == 8:
                             packet_id = payload[:2]
                             offset = 2
@@ -114,7 +126,7 @@ class FakePrinter:
                                 length = struct.unpack("!H", payload[offset:offset + 2])[0]
                                 offset += 2 + length + 1
                                 results.append(0)
-                            self.request.sendall(mqtt_packet(0x90, packet_id + results))
+                            send_response(mqtt_packet(0x90, packet_id + results))
                         elif kind >> 4 == 3:
                             length = struct.unpack("!H", payload[:2])[0]
                             topic = payload[2:2 + length].decode()
@@ -135,9 +147,15 @@ class FakePrinter:
                                     result = owner.respond(method, data.get("params", {}))
                                 output_topic = f"elegoo/{SERIAL}/{client_id}/api_response"
                                 response = {"id": data["id"], "method": method, "result": result}
-                            self.request.sendall(mqtt_packet(0x30, mqtt_string(output_topic) + json.dumps(response).encode()))
+                            packet = mqtt_packet(0x30, mqtt_string(output_topic) + json.dumps(response).encode())
+                            if owner.delayed_method is not None and data.get("method") == owner.delayed_method:
+                                delayed = threading.Timer(3, send_response, args=(packet,))
+                                delayed.daemon = True
+                                delayed.start()
+                            else:
+                                send_response(packet)
                         elif kind >> 4 == 12:
-                            self.request.sendall(b"\xd0\x00")
+                            send_response(b"\xd0\x00")
                         elif kind >> 4 == 14:
                             return
                 except (EOFError, ConnectionError, OSError):
@@ -153,6 +171,7 @@ class FakePrinter:
                 start, end, total = map(int, match.groups())
                 assert end - start + 1 == len(data)
                 with owner.lock:
+                    owner.chunks += 1
                     if owner.reject_upload:
                         result = {"error_code": 9002}
                     else:
@@ -205,6 +224,7 @@ class FakePrinter:
             if method == 1020:
                 assert parameters["filename"] in self.files
                 self.status["print_status"]["filename"] = parameters["filename"]
+                self.status["print_status"]["uuid"] = str(uuid.uuid4())
             return {"error_code": 0}
         if method == 1028:
             for heater, target in parameters.items():
@@ -305,6 +325,7 @@ class Application:
             "Bridge__AccessCode": "test-access", "Bridge__MqttPort": str(fake.mqtt.server_address[1]),
             "Bridge__PrinterHttpPort": str(fake.http.server_address[1]), "Bridge__PollSeconds": "1",
             "Bridge__RequestTimeoutSeconds": "2", "Bridge__DataDirectory": str(directory / "data"),
+            "Bridge__ControlTimeoutSeconds": "5",
             "ASPNETCORE_ENVIRONMENT": "Production",
         })
         self.process = subprocess.Popen([str(binary), "--urls", self.base], cwd=directory, env=environment,
@@ -400,6 +421,18 @@ def test(application, fake):
     assert query["toolhead"]["position"] == [1, 2, 3, 4]
     objects = application.request("/printer/objects/list")[1]["result"]["objects"]
     assert "gcode_move" not in objects, "Unavailable coordinate transforms must not be invented for the frontend."
+    with fake.lock:
+        original_move = fake.status.pop("gcode_move_inf")
+        fake.status["gcode_move"] = {"x": 52.5, "y": 264.0, "z": 384.47, "extruder": 0.0, "speed": 1500}
+    try:
+        application.wait(lambda: application.request("/printer/objects/query?toolhead")[1]["result"]["status"]
+                         ["toolhead"].get("position") == [52.5, 264.0, 384.47, 0.0])
+        objects = application.request("/printer/objects/list")[1]["result"]["objects"]
+        assert "gcode_move" not in objects, "Flattened CC2 telemetry does not establish a Klipper coordinate transform."
+    finally:
+        with fake.lock:
+            fake.status["gcode_move_inf"] = original_move
+            del fake.status["gcode_move"]
     assert application.request("/server/gcode_store?count=invalid")[0] == 400
     application.wait(lambda: "temperature_sensor chamber" in application.request("/server/temperature_store")[1]["result"])
     monitor = application.request("/server/temperature_store")[1]["result"]["temperature_sensor chamber"]
@@ -450,21 +483,38 @@ def test(application, fake):
     assert result["item"]["path"] == "single.gcode"
     assert result["print_started"] is False and result["print_queued"] is False
     assert headers["Location"].endswith("single.gcode")
-    assert fake.count(1020) == 0 and not fake.files, "Upload-only must not start a printer job."
+    assert fake.count(1020) == 0, "Upload-only must not start a printer job."
+    assert fake.files["single.gcode"] == gcode, "Connected uploads must transfer within Orca's upload phase."
+    chunks = fake.chunks
+    gcode += b"; file changed\n"
+    assert application.upload("single.gcode", gcode)[0] == 201
+    assert fake.chunks > chunks and fake.files["single.gcode"] == gcode
     assert application.request("/server/files/gcodes/single.gcode")[1] == gcode
     assert application.request("/server/files/directory?path=gcodes")[1]["result"]["disk_usage"]["free"] > 0
     fake.reject_upload = True
-    assert application.request("/printer/print/start", "POST", {"filename": "single.gcode"})[0] == 502
+    assert application.upload("failed-transfer.gcode", gcode)[0] == 502
     assert fake.count(1020) == 0, "A failed chunk must never be followed by print-start."
     fake.reject_upload = False
     fake.malformed_upload = True
-    assert application.request("/printer/print/start", "POST", {"filename": "single.gcode"})[0] == 502
+    assert application.upload("invalid-ack.gcode", gcode)[0] == 502
     assert fake.count(1020) == 0, "An invalid chunk acknowledgment must not be treated as an accepted transfer."
     fake.malformed_upload = False
-    assert application.request("/printer/print/start", "POST", {"filename": "single.gcode"})[0] == 200
+    chunks = fake.chunks
+    assert application.request("/printer/gcode/script", "POST",
+                               {"script": 'SDCARD_PRINT_FILE FILENAME="single.gcode"'})[0] == 200
+    assert fake.chunks == chunks, "A prepared file must not be transferred again during print-start."
     assert fake.files["single.gcode"] == gcode
     assert fake.count(1020) == 1
     application.wait(lambda: application.request("/printer/objects/query?print_stats")[1]["result"]["status"]["print_stats"]["state"] == "printing")
+    with fake.lock:
+        fake.status["print_status"]["total_layer"] = 2
+    application.wait(lambda: application.request("/printer/objects/query?print_stats")[1]["result"]["status"]
+                     ["print_stats"]["info"]["total_layer"] == 2)
+    with fake.lock:
+        del fake.status["print_status"]["total_layer"]
+    refreshes = fake.count(1002)
+    application.wait(lambda: fake.count(1002) >= refreshes + 2)
+    assert application.request("/printer/objects/query?print_stats")[1]["result"]["status"]["print_stats"]["info"]["total_layer"] == 2
     assert application.upload("single.gcode", gcode)[0] == 409
     assert application.request("/server/files/gcodes/single.gcode", "DELETE")[0] == 409
     assert application.request("/printer/print/start", "POST", {"filename": "single.gcode"})[0] == 409
@@ -476,6 +526,39 @@ def test(application, fake):
     assert application.upload("multi.gcode", b"T0\nT1\n")[0] == 201
     assert application.request("/printer/print/start", "POST", {"filename": "multi.gcode"})[0] == 409
     assert fake.count(1020) == 1, "An incomplete Canvas mapping must not default silently to a tray."
+    before = fake.count(1020)
+    status, result, _ = application.upload("automatic.gcode", gcode, start=True)
+    assert status == 201 and result["print_started"] is True
+    assert fake.count(1020) == before + 1, "Upload-and-print must start exactly once."
+    application.wait(lambda: application.request("/printer/objects/query?print_stats")[1]["result"]["status"]
+                     ["print_stats"]["info"]["total_layer"] is None)
+    for method, endpoint in ((1023, "/printer/print/resume"), (1022, "/printer/print/cancel")):
+        fake.delayed_method = method
+        before = fake.count(method)
+        assert application.request(endpoint, "POST")[0] == 200, "Resume/cancel acknowledgments may exceed status-query timeouts."
+        assert fake.count(method) == before + 1, "Slow control acknowledgments must never cause command retries."
+    fake.delayed_method = None
+    for terminal in ("complete", "cancelled"):
+        with fake.lock:
+            fake.status["machine_status"]["status"] = 2
+            fake.status["machine_status"]["sub_status"] = 2077 if terminal == "complete" else 2504
+            fake.status["print_status"]["state"] = terminal
+            fake.status["print_status"]["filename"] = "automatic.gcode"
+        application.wait(lambda: application.request("/printer/objects/query?print_stats")[1]["result"]["status"]
+                         ["print_stats"]["state"] == terminal)
+        with fake.lock:
+            fake.status["machine_status"]["status"] = 1
+            fake.status["machine_status"]["sub_status"] = 0
+            fake.status["print_status"].update({"state": "", "filename": "", "uuid": ""})
+        refreshes = fake.count(1002)
+        application.wait(lambda: fake.count(1002) >= refreshes + 2)
+        stats = application.request("/printer/objects/query?print_stats")[1]["result"]["status"]["print_stats"]
+        assert stats["state"] == terminal and stats["filename"] == "automatic.gcode", "Stock firmware clearing idle telemetry must not erase a known job outcome."
+    assert application.upload("fresh-job.gcode", gcode, start=True)[0] == 201
+    application.wait(lambda: application.request("/printer/objects/query?print_stats")[1]["result"]["status"]
+                     ["print_stats"]["filename"] == "fresh-job.gcode")
+    assert application.request("/printer/objects/query?print_stats")[1]["result"]["status"]["print_stats"]["state"] == "printing"
+    assert application.request("/printer/print/cancel", "POST")[0] == 200
     fake.reject_method = 1021
     assert application.request("/printer/print/pause", "POST")[0] == 400
     fake.reject_method = None

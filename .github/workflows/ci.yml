@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-publish:
-    name: Build and publish (${{ matrix.platform }})
+    name: Build and publish (${{ matrix.platform }}-${{ matrix.architecture }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -19,10 +19,22 @@ jobs:
         include:
           - os: windows-latest
             platform: win
+            architecture: x64
+          - os: windows-11-arm
+            platform: win
+            architecture: arm64
           - os: ubuntu-latest
             platform: linux
+            architecture: x64
+          - os: ubuntu-24.04-arm
+            platform: linux
+            architecture: arm64
+          - os: macos-15-intel
+            platform: osx
+            architecture: x64
           - os: macos-latest
             platform: osx
+            architecture: arm64
     defaults:
       run:
         shell: pwsh
@@ -39,6 +51,13 @@ jobs:
       - name: Build
         run: dotnet build CC2Moonraker.slnx --configuration Release --verbosity minimal
 
+      - name: Check C# formatting
+        run: |
+          dotnet format style CC2Moonraker.csproj --diagnostics IDE0011 --severity info --no-restore --verify-no-changes --verbosity minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet format whitespace CC2Moonraker.csproj --no-restore --verify-no-changes --verbosity minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Publish self-contained executables
         run: |
           foreach ($architecture in @('x64', 'arm64')) {
@@ -54,6 +73,7 @@ jobs:
       - name: Smoke-test native executable
         run: |
           $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+          if ($architecture -ne '${{ matrix.architecture }}') { throw 'Runner architecture does not match the native test target.' }
           $rid = '${{ matrix.platform }}-' + $architecture
           $executable = if ($IsWindows) { 'CC2Moonraker.exe' } else { 'CC2Moonraker' }
           $binary = Join-Path (Join-Path artifacts $rid) $executable
@@ -84,7 +104,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: CC2Moonraker-${{ matrix.platform }}
+          name: CC2Moonraker-${{ matrix.platform }}-${{ matrix.architecture }}
           path: packages/
           if-no-files-found: error
 
