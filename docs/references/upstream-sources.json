@@ -3,6 +3,21 @@
   "referenceOnly": true,
   "sources": [
     {
+      "name": "Mainsail",
+      "repository": "https://github.com/mainsail-crew/mainsail",
+      "revision": "5fb9e77fb9f4e60cf0725d9dc7f57cf7b84bbd70",
+      "kind": "git-submodule-and-embedded-release",
+      "path": "external/Mainsail",
+      "license": "GPL-3.0-only",
+      "licensePath": "Web/Mainsail.LICENSE",
+      "release": "v2.19.0",
+      "releaseUrl": "https://github.com/mainsail-crew/mainsail/releases/download/v2.19.0/mainsail.zip",
+      "releasePath": "Web/mainsail.zip",
+      "releaseSha256": "c4d9d96f89851c6ae0709c2f20725447f3fe8c57cf193869b0083441bd93378a",
+      "sourcePath": "Web/mainsail-source.zip",
+      "sourceSha256": "82c9f92f27a989d835c8785529cef9be5b6fd829542951819f45e238526b7f5c"
+    },
+    {
       "name": "OrcaSlicer",
       "repository": "https://github.com/OrcaSlicer/OrcaSlicer",
       "revision": "2cfda4e4ece0efae6816c8ad464f645fa97494b2",

@@ -20,6 +20,7 @@ claim that every undocumented stock-firmware behavior is known.
 
 | Area | Local location | Authority and scope |
 | --- | --- | --- |
+| Mainsail frontend | `external\Mainsail` | Official GPL v3 frontend source, pinned to the embedded v2.19.0 release. The unmodified web release and corresponding source ZIP are embedded under `Web`, not deployed as loose files. |
 | OrcaSlicer client | `external\OrcaSlicer` | Official initial acceptance client: native Moonraker print-host and printer-agent implementations, HTTP/WebSocket calls, and mock-server tests. AGPL v3. |
 | CC2 network SDK | `external\elegoo-link` | Official Elegoo SDK: discovery, MQTT, registration, heartbeat, command mapping, HTTP transfer, and status normalization. Apache-2.0. |
 | Slicer usage | `external\ElegooSlicer` | Official ElegooSlicer source, including its SDK integration and bundled LAN Device page. AGPL v3. |

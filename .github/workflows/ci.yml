@@ -32,6 +32,9 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
 
       - name: Build
         run: dotnet build CC2Moonraker.slnx --configuration Release --verbosity minimal
@@ -43,6 +46,9 @@ jobs:
             $output = Join-Path artifacts $rid
             dotnet publish CC2Moonraker.csproj --configuration Release --runtime $rid -p:PublishProfile=SelfContained --output $output --verbosity minimal
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $items = @(Get-ChildItem -LiteralPath $output)
+            $name = if ($IsWindows) { 'CC2Moonraker.exe' } else { 'CC2Moonraker' }
+            if ($items.Count -ne 1 -or $items[0].Name -ne $name) { throw "Expected exactly one executable for $rid." }
           }
 
       - name: Smoke-test native executable
@@ -52,6 +58,8 @@ jobs:
           $executable = if ($IsWindows) { 'CC2Moonraker.exe' } else { 'CC2Moonraker' }
           $binary = Join-Path (Join-Path artifacts $rid) $executable
           & (Join-Path scripts Test-Host.ps1) -ExecutablePath $binary
+          python (Join-Path scripts test_integration.py) $binary
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check application content isolation
         run: |
@@ -79,3 +87,46 @@ jobs:
           name: CC2Moonraker-${{ matrix.platform }}
           path: packages/
           if-no-files-found: error
+
+  linux-container:
+    name: Debian Linux container
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test image
+        shell: bash
+        run: |
+          docker build -f containers/Dockerfile.linux -t cc2moonraker:test .
+          container=$(docker run -d -p 127.0.0.1:7125:7125 -e Bridge__ApiKey=ci-test-only cc2moonraker:test)
+          trap 'docker rm -f "$container" >/dev/null' EXIT
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:7125/healthz; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:7125/healthz
+          curl --fail --silent -H 'X-Api-Key: ci-test-only' http://127.0.0.1:7125/server/info | grep '"klippy_connected":false'
+
+  windows-container:
+    name: Windows Server Core container
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test image
+        shell: pwsh
+        run: |
+          docker build -f containers\Dockerfile.windows -t cc2moonraker:test .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $container = docker run -d -e Bridge__ApiKey=ci-test-only cc2moonraker:test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            $address = docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $container
+            $uri = "http://${address}:7125"
+            for ($attempt = 0; $attempt -lt 30; $attempt++) {
+              try { Invoke-RestMethod "$uri/healthz" | Out-Null; break }
+              catch { if ($attempt -eq 29) { throw }; Start-Sleep -Seconds 1 }
+            }
+            $info = Invoke-RestMethod "$uri/server/info" -Headers @{ 'X-Api-Key' = 'ci-test-only' }
+            if ($info.result.klippy_connected -ne $false) { throw 'Unconfigured image reported printer connectivity.' }
+          } finally {
+            docker rm -f $container
+          }

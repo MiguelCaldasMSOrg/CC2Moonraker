@@ -4,6 +4,20 @@ These notes summarize the pinned public sources in
 [upstream-sources.json](upstream-sources.json). They do not implement an adapter
 or describe credentials/configuration of a particular owner's printer.
 
+## Current implementation boundary
+
+The application now implements CC2 MQTT registration, read-only polling,
+correlated command acknowledgments, a Moonraker HTTP/JSON-RPC subset, and an
+embedded Mainsail frontend. It is not a complete Moonraker replacement.
+The application capability list and README describe what is currently available;
+this reference document also inventories future client requirements.
+
+Only exported, understood state is advertised. In particular, CC2's flattened
+`gcode_move_inf` cannot supply Klipper's homing origin or G-code coordinate
+transform, so it is not advertised as a complete `gcode_move` object. Available
+position values are mapped to `toolhead.position`. A firmware variant exposing
+the actual coordinate-transform fields can supply `gcode_move` directly.
+
 ## CC2 is not the original Centauri Carbon's classic SDCP contract
 
 The official slicer selects `ELEGOO_FDM_CC2` for the Centauri Carbon 2 in

@@ -1,0 +1,38 @@
+# syntax=docker/dockerfile:1
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+ARG TARGETARCH
+WORKDIR /src
+COPY . .
+RUN case "$TARGETARCH" in \
+      amd64) rid=linux-x64 ;; \
+      arm64) rid=linux-arm64 ;; \
+      *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; \
+    esac && \
+    dotnet publish CC2Moonraker.csproj -c Release -r "$rid" \
+      -p:PublishProfile=SelfContained -o /out --verbosity minimal && \
+    test "$(find /out -maxdepth 1 -type f | wc -l)" -eq 1
+
+FROM debian:trixie-slim AS runtime-base
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+      ca-certificates curl libgcc-s1 libgssapi-krb5-2 libicu76 \
+      libssl3t64 libstdc++6 zlib1g && \
+    apt-get clean && \
+    useradd --uid 1654 --create-home bridge && \
+    mkdir -p /app /data && chown bridge:bridge /data
+WORKDIR /app
+ENV ASPNETCORE_URLS=http://+:7125 \
+    Bridge__DataDirectory=/data \
+    DOTNET_BUNDLE_EXTRACT_BASE_DIR=/tmp/cc2moonraker-bundle
+EXPOSE 7125
+VOLUME ["/data"]
+USER bridge
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+  CMD curl --fail --silent http://127.0.0.1:7125/healthz || exit 1
+ENTRYPOINT ["/app/CC2Moonraker"]
+
+FROM runtime-base AS prebuilt
+COPY artifacts/linux-container/CC2Moonraker /app/CC2Moonraker
+
+FROM runtime-base AS final
+COPY --from=build /out/CC2Moonraker /app/CC2Moonraker

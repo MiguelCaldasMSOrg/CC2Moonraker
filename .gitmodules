@@ -18,3 +18,7 @@
 	path = external/OrcaSlicer
 	url = https://github.com/OrcaSlicer/OrcaSlicer.git
 	shallow = true
+[submodule "external/Mainsail"]
+	path = external/Mainsail
+	url = https://github.com/mainsail-crew/mainsail.git
+	shallow = true

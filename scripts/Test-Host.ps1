@@ -21,14 +21,21 @@ $logDirectory = Join-Path ([System.IO.Path]::GetTempPath()) "CC2Moonraker-smoke-
 New-Item -ItemType Directory -Path $logDirectory | Out-Null
 $stdout = Join-Path $logDirectory 'stdout.log'
 $stderr = Join-Path $logDirectory 'stderr.log'
+$isolatedBinary = Join-Path $logDirectory (Split-Path -Leaf $binary)
+Copy-Item -LiteralPath $binary -Destination $isolatedBinary
+if (-not $IsWindows) {
+    & chmod +x $isolatedBinary
+    if ($LASTEXITCODE -ne 0) { throw 'Could not preserve executable permissions.' }
+}
 $client = [System.Net.Http.HttpClient]::new()
 $client.Timeout = [TimeSpan]::FromSeconds(2)
 $process = $null
 $passed = $false
 
 try {
-    $process = Start-Process -FilePath $binary -ArgumentList @('--urls', $baseUri) `
-        -WorkingDirectory (Split-Path -Parent $binary) -PassThru `
+    $process = Start-Process -FilePath $isolatedBinary -ArgumentList @('--urls', $baseUri) `
+        -WorkingDirectory $logDirectory -PassThru `
+        -Environment @{ Bridge__PrinterHost = ''; Bridge__ApiKey = ''; Bridge__DataDirectory = (Join-Path $logDirectory 'data') } `
         -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -71,9 +78,13 @@ try {
         throw 'Unexpected host liveness response.'
     }
 
-    $metadata = $client.GetStringAsync("$baseUri/").GetAwaiter().GetResult() | ConvertFrom-Json
-    if ($metadata.service -ne 'CC2Moonraker' -or $metadata.bridgeImplemented -ne $false) {
-        throw 'Host must identify the scaffold without claiming printer-bridge support.'
+    $page = $client.GetStringAsync("$baseUri/").GetAwaiter().GetResult()
+    if ($page -notmatch 'Mainsail') {
+        throw 'The isolated executable did not serve its embedded Mainsail frontend.'
+    }
+    $metadata = $client.GetStringAsync("$baseUri/server/info").GetAwaiter().GetResult() | ConvertFrom-Json
+    if ($metadata.result.klippy_connected -ne $false -or $metadata.result.klippy_state -ne 'disconnected') {
+        throw 'An unconfigured host must not claim printer connectivity.'
     }
 
     $passed = $true
@@ -96,5 +107,8 @@ finally {
             Remove-Item -LiteralPath $log
         }
     }
+    Remove-Item -LiteralPath $isolatedBinary
+    $data = Join-Path $logDirectory 'data'
+    if (Test-Path -LiteralPath $data) { Remove-Item -LiteralPath $data -Recurse -Force }
     Remove-Item -LiteralPath $logDirectory
 }

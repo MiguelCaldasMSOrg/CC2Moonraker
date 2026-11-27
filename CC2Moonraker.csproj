@@ -5,14 +5,28 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>An externally hosted Moonraker-compatible interface for the Elegoo Centauri Carbon 2.</Description>
-    <PackageLicenseExpression>Unlicense</PackageLicenseExpression>
-    <DefaultItemExcludes>$(DefaultItemExcludes);docs/**;external/**;artifacts/**;packages/**</DefaultItemExcludes>
+    <PackageLicenseExpression>Unlicense AND GPL-3.0-only AND MIT</PackageLicenseExpression>
+    <DefaultItemExcludes>$(DefaultItemExcludes);docs/**;external/**;artifacts/**;packages/**;tests/**</DefaultItemExcludes>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Update="LICENSE" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Web\mainsail.zip" LogicalName="CC2Moonraker.mainsail.zip" />
+    <EmbeddedResource Include="Web\mainsail-source.zip" LogicalName="CC2Moonraker.mainsail-source.zip" />
+    <EmbeddedResource Include="Web\setup.html" LogicalName="CC2Moonraker.setup.html" />
+    <EmbeddedResource Include="Web\Mainsail.LICENSE" LogicalName="CC2Moonraker.Mainsail.LICENSE" />
+    <EmbeddedResource Include="Web\MQTTnet.LICENSE" LogicalName="CC2Moonraker.MQTTnet.LICENSE" />
+    <EmbeddedResource Include="LICENSE" LogicalName="CC2Moonraker.LICENSE" />
+    <EmbeddedResource Include="THIRD_PARTY_NOTICES.md" LogicalName="CC2Moonraker.THIRD_PARTY_NOTICES" />
+    <None Update="appsettings*.json;global.json;Web\**;LICENSE" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MQTTnet" Version="5.2.0.1603" />
   </ItemGroup>
 
 </Project>
