@@ -280,8 +280,16 @@ docker build --target prebuilt -f containers\Dockerfile.linux -t cc2moonraker:li
 The offline target copies only that explicit executable, not development
 credentials, reference trees, or other artifacts. The source-build target
 supports Linux x64 and ARM64; the prebuilt example targets x64.
-The Windows Dockerfile also has a `prebuilt` target: publish `win-x64` into
-`artifacts\windows-container`, then build with `--target prebuilt`.
+Windows uses a separate prebuilt Dockerfile because its legacy builder evaluates
+preceding stages even when they are unused. Build the shared runtime base first;
+this target stops before the SDK/source-build stage and needs no NuGet access:
+
+```powershell
+dotnet publish CC2Moonraker.csproj -c Release -r win-x64 `
+  -p:PublishProfile=SelfContained -o artifacts\windows-container
+docker build --target runtime-base -f containers\Dockerfile.windows -t cc2moonraker:windows-runtime .
+docker build -f containers\Dockerfile.windows.prebuilt -t cc2moonraker:windows .
+```
 
 ## Protocol and source references
 

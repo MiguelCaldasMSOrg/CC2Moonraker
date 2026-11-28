@@ -141,17 +141,41 @@ jobs:
         run: |
           docker build -f containers\Dockerfile.windows -t cc2moonraker:test .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $container = docker run -d -e Bridge__ApiKey=ci-test-only cc2moonraker:test
+          docker build --target runtime-base -f containers\Dockerfile.windows -t cc2moonraker:windows-runtime .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path artifacts\windows-container -Force | Out-Null
+          $sourceContainer = docker create cc2moonraker:test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           try {
-            $address = docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $container
-            $uri = "http://${address}:7125"
-            for ($attempt = 0; $attempt -lt 30; $attempt++) {
-              try { Invoke-RestMethod "$uri/healthz" | Out-Null; break }
-              catch { if ($attempt -eq 29) { throw }; Start-Sleep -Seconds 1 }
-            }
-            $info = Invoke-RestMethod "$uri/server/info" -Headers @{ 'X-Api-Key' = 'ci-test-only' }
-            if ($info.result.klippy_connected -ne $false) { throw 'Unconfigured image reported printer connectivity.' }
+            docker cp "${sourceContainer}:C:\app\CC2Moonraker.exe" artifacts\windows-container\CC2Moonraker.exe
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           } finally {
-            docker rm -f $container
+            docker rm --force --volumes $sourceContainer
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $expectedHash = (Get-FileHash artifacts\windows-container\CC2Moonraker.exe -Algorithm SHA256).Hash
+          docker build -f containers\Dockerfile.windows.prebuilt -t cc2moonraker:prebuilt-test .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($image in @('cc2moonraker:test', 'cc2moonraker:prebuilt-test')) {
+            $container = docker run -d -e Bridge__ApiKey=ci-test-only $image
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            try {
+              $probe = @(docker exec $container powershell -NoProfile -Command '[System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value; (Get-ChildItem C:\app -Force).Count; (Get-FileHash C:\app\CC2Moonraker.exe -Algorithm SHA256).Hash')
+              if ($LASTEXITCODE -ne 0 -or $probe.Count -ne 3 -or $probe[0] -ne 'S-1-5-93-2-2' -or $probe[1] -ne '1' -or $probe[2] -ne $expectedHash) {
+                throw "Expected ContainerUser and one byte-exact executable for $image."
+              }
+              $address = docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' $container
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              $uri = "http://${address}:7125"
+              for ($attempt = 0; $attempt -lt 30; $attempt++) {
+                try { Invoke-RestMethod "$uri/healthz" | Out-Null; break }
+                catch { if ($attempt -eq 29) { throw }; Start-Sleep -Seconds 1 }
+              }
+              $info = Invoke-RestMethod "$uri/server/info" -Headers @{ 'X-Api-Key' = 'ci-test-only' }
+              if ($info.result.klippy_connected -ne $false) { throw 'Unconfigured image reported printer connectivity.' }
+            } finally {
+              docker logs $container
+              docker rm --force --volumes $container
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
           }

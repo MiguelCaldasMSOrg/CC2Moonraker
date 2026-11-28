@@ -1,12 +1,4 @@
 # escape=`
-FROM mcr.microsoft.com/dotnet/sdk:10.0-windowsservercore-ltsc2025 AS build
-SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop';"]
-WORKDIR C:\src
-COPY . .
-RUN dotnet publish CC2Moonraker.csproj -c Release -r win-x64 -p:PublishProfile=SelfContained -o C:\out --verbosity minimal; `
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; `
-    if ((Get-ChildItem C:\out -File).Count -ne 1) { throw 'Publish output must contain one executable.' }
-
 FROM mcr.microsoft.com/windows/servercore:ltsc2025 AS runtime-base
 SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop';"]
 WORKDIR C:\app
@@ -23,8 +15,13 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s `
   CMD powershell -NoProfile -Command "try { $response = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:7125/healthz; if ($response.StatusCode -ne 200) { exit 1 } } catch { exit 1 }"
 ENTRYPOINT ["C:\\app\\CC2Moonraker.exe"]
 
-FROM runtime-base AS prebuilt
-COPY artifacts/windows-container/CC2Moonraker.exe C:\app\CC2Moonraker.exe
+FROM mcr.microsoft.com/dotnet/sdk:10.0-windowsservercore-ltsc2025 AS build
+SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop';"]
+WORKDIR C:\src
+COPY . .
+RUN dotnet publish CC2Moonraker.csproj -c Release -r win-x64 -p:PublishProfile=SelfContained -o C:\out --verbosity minimal; `
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; `
+    if ((Get-ChildItem C:\out -File).Count -ne 1) { throw 'Publish output must contain one executable.' }
 
 FROM runtime-base AS final
 COPY --from=build C:\out\CC2Moonraker.exe C:\app\CC2Moonraker.exe
