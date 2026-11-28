@@ -4,8 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace CC2Moonraker;
 
-internal sealed partial class GcodeTranslator(BridgeOptions options, Cc2Printer printer, GcodeFiles files,
-    TelemetryStore telemetry, WebSocketHub hub) {
+internal sealed partial class GcodeTranslator(BridgeOptions options, Cc2Printer printer, GcodeFiles files, TelemetryStore telemetry, WebSocketHub hub) {
   private sealed record Operation(int Method, JsonObject Parameters, string? Filename = null);
   private readonly SemaphoreSlim execution = new(1, 1);
 
@@ -28,16 +27,16 @@ internal sealed partial class GcodeTranslator(BridgeOptions options, Cc2Printer 
       throw new BridgeException(400, "Invalid G-code script length.");
     }
 
-    var commands = script.Split('\n').Select(WithoutComment).Where(line => line.Length != 0).ToArray();
+    string[] commands = script.Split('\n').Select(WithoutComment).Where(line => line.Length != 0).ToArray();
     if (commands.Length is 0 or > 100) {
       throw new BridgeException(400, "A script must contain between 1 and 100 supported commands.");
     }
 
-    var operations = commands.Select(Parse).ToArray();
+    Operation[] operations = commands.Select(Parse).ToArray();
     await execution.WaitAsync(cancellationToken);
     try {
       telemetry.AddGcode(script, "command");
-      foreach (var operation in operations) {
+      foreach (Operation? operation in operations) {
         if (operation.Filename is not null) {
           await files.StartAsync(operation.Filename, cancellationToken);
         } else {
@@ -55,28 +54,25 @@ internal sealed partial class GcodeTranslator(BridgeOptions options, Cc2Printer 
   }
 
   private Operation Parse(string line) {
-    var separator = line.IndexOfAny([' ', '\t', '\r']);
-    var command = (separator < 0 ? line : line[..separator]).ToUpperInvariant();
-    var tail = separator < 0 ? "" : line[(separator + 1)..].Trim();
+    int separator = line.IndexOfAny([' ', '\t', '\r']);
+    string command = (separator < 0 ? line : line[..separator]).ToUpperInvariant();
+    string tail = separator < 0 ? "" : line[(separator + 1)..].Trim();
     if (command == "G28") {
-      var axes = tail.Length == 0 ? "xyz" : new string(tail.Where(char.IsLetter).Select(char.ToLowerInvariant).ToArray());
-      if (axes.Length == 0 || axes.Any(axis => !"xyz".Contains(axis)) ||
-          tail.Any(character => !char.IsWhiteSpace(character) && !"XYZxyz0".Contains(character))) {
+      string axes = tail.Length == 0 ? "xyz" : new string(tail.Where(char.IsLetter).Select(char.ToLowerInvariant).ToArray());
+      if (axes.Length == 0 || axes.Any(axis => !"xyz".Contains(axis)) || tail.Any(character => !char.IsWhiteSpace(character) && !"XYZxyz0".Contains(character))) {
         throw new BridgeException(400, "G28 accepts only X, Y, and Z axes.");
       }
 
-      return new(1026, new() {
-        ["homed_axes"] = new string(axes.Distinct().ToArray())
-      });
+      return new(1026, new() { ["homed_axes"] = new string (axes.Distinct().ToArray()) });
     }
-    var arguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    var offset = 0;
+    Dictionary<string, string> arguments = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    int offset = 0;
     foreach (Match match in Parameter().Matches(tail)) {
       if (!string.IsNullOrWhiteSpace(tail[offset..match.Index])) {
         throw new BridgeException(400, "Invalid G-code arguments.");
       }
 
-      var value = match.Groups[2].Value;
+      string value = match.Groups[2].Value;
       if (value.StartsWith('"')) {
         value = value[1..^1].Replace("\\\"", "\"").Replace("\\\\", "\\");
       }
@@ -96,21 +92,17 @@ internal sealed partial class GcodeTranslator(BridgeOptions options, Cc2Printer 
       case "RESUME":
       case "CANCEL_PRINT":
         Only(arguments);
-        return new(command switch {
-          "PAUSE" => 1021,
-          "RESUME" => 1023,
-          _ => 1022
-        }, new());
+        return new(command switch { "PAUSE" => 1021, "RESUME" => 1023, _ => 1022 }, new());
       case "SDCARD_PRINT_FILE":
         Only(arguments, "FILENAME");
-        if (!arguments.TryGetValue("FILENAME", out var filename) || filename.Length == 0) {
+        if (!arguments.TryGetValue("FILENAME", out string? filename) || filename.Length == 0) {
           throw new BridgeException(400, "SDCARD_PRINT_FILE requires FILENAME.");
         }
 
         return new(0, new(), filename);
       case "SET_HEATER_TEMPERATURE":
         Only(arguments, "HEATER", "TARGET");
-        if (!arguments.TryGetValue("HEATER", out var heater)) {
+        if (!arguments.TryGetValue("HEATER", out string? heater)) {
           throw new BridgeException(400, "HEATER is required.");
         }
 
@@ -127,61 +119,47 @@ internal sealed partial class GcodeTranslator(BridgeOptions options, Cc2Printer 
         return Heater("heater_bed", Value(arguments, "S"));
       case "SET_FAN_SPEED":
         Only(arguments, "FAN", "SPEED");
-        if (!arguments.TryGetValue("FAN", out var fan) || fan is not "fan" and not "aux_fan" and not "box_fan") {
+        if (!arguments.TryGetValue("FAN", out string? fan) || fan is not "fan" and not "aux_fan" and not "box_fan") {
           throw new BridgeException(501, "Unsupported CC2 fan.");
         }
 
-        var speed = Value(arguments, "SPEED");
+        double speed = Value(arguments, "SPEED");
         if (speed is < 0 or > 1) {
           throw new BridgeException(400, "SPEED must be between 0 and 1.");
         }
 
-        return new(1030, new() {
-          [fan] = (int)Math.Round(speed * 255)
-        });
+        return new(1030, new() { [fan] = (int)Math.Round(speed * 255) });
       case "M106":
         Only(arguments, "S", "P");
         if (arguments.ContainsKey("P") && Value(arguments, "P") != 0) {
           throw new BridgeException(501, "Only fan P0 is supported.");
         }
 
-        var pwm = arguments.ContainsKey("S") ? Value(arguments, "S") : 255;
+        double pwm = arguments.ContainsKey("S") ? Value(arguments, "S") : 255;
         if (pwm is < 0 or > 255) {
           throw new BridgeException(400, "S must be between 0 and 255.");
         }
 
-        return new(1030, new() {
-          ["fan"] = (int)Math.Round(pwm)
-        });
+        return new(1030, new() { ["fan"] = (int)Math.Round(pwm) });
       case "M107":
         Only(arguments);
-        return new(1030, new() {
-          ["fan"] = 0
-        });
+        return new(1030, new() { ["fan"] = 0 });
       default:
         throw new BridgeException(501, $"G-code '{command}' has no verified CC2 translation. Nothing in this script was sent.");
     }
   }
 
   private Operation Heater(string heater, double target) {
-    var maximum = heater switch {
-      "extruder" => options.MaxNozzleTemperature,
-      "heater_bed" => options.MaxBedTemperature,
-      _ => throw new BridgeException(501, "Unsupported CC2 heater.")
-    };
+    double maximum = heater switch { "extruder" => options.MaxNozzleTemperature, "heater_bed" => options.MaxBedTemperature, _ => throw new BridgeException(501, "Unsupported CC2 heater.")};
     if (target < 0 || target > maximum) {
       throw new BridgeException(400, $"Heater target must be between 0 and {maximum}.");
     }
 
-    return new(1028, new() {
-      [heater] = target
-    });
+    return new(1028, new() { [heater] = target });
   }
 
   private static double Value(Dictionary<string, string> arguments, string name) =>
-      arguments.TryGetValue(name, out var value) &&
-      double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number)
-          ? number : throw new BridgeException(400, $"Missing or invalid numeric '{name}'.");
+      arguments.TryGetValue(name, out string? value) && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number) && double.IsFinite(number) ? number : throw new BridgeException(400, $"Missing or invalid numeric '{name}'.");
 
   private static void Only(Dictionary<string, string> arguments, params string[] names) {
     if (arguments.Keys.Any(key => !names.Contains(key, StringComparer.OrdinalIgnoreCase))) {
@@ -190,8 +168,8 @@ internal sealed partial class GcodeTranslator(BridgeOptions options, Cc2Printer 
   }
 
   private static string WithoutComment(string line) {
-    var quoted = false;
-    for (var index = 0; index < line.Length; index++) {
+    bool quoted = false;
+    for (int index = 0; index < line.Length; index++) {
       if (line[index] == '"' && (index == 0 || line[index - 1] != '\\')) {
         quoted = !quoted;
       }
@@ -207,6 +185,5 @@ internal sealed partial class GcodeTranslator(BridgeOptions options, Cc2Printer 
     return line.Trim();
   }
 
-  [GeneratedRegex(@"([A-Za-z_]+)(?:=)?(""(?:\\.|[^""])*""|[^\s]+)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
-  private static partial Regex Parameter();
+  [GeneratedRegex(@"([A-Za-z_]+)(?:=)?(""(?:\\.|[^""])*""|[^\s]+)", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)] private static partial Regex Parameter();
 }

@@ -8,10 +8,10 @@ internal sealed class TelemetryStore(PrinterState state) : BackgroundService {
   private readonly Dictionary<string, Queue<(double Temperature, double? Target)>> temperatures = new(StringComparer.Ordinal);
 
   protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
-    using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+    using PeriodicTimer timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
     try {
       while (await timer.WaitForNextTickAsync(stoppingToken)) {
-        var snapshot = state.Snapshot();
+        PrinterSnapshot snapshot = state.Snapshot();
         if (!snapshot.Connected) {
           lock (sync) {
             temperatures.Clear();
@@ -20,12 +20,12 @@ internal sealed class TelemetryStore(PrinterState state) : BackgroundService {
           continue;
         }
         lock (sync) {
-          foreach (var (name, value) in snapshot.Objects) {
+          foreach ((string? name, JsonNode? value) in snapshot.Objects) {
             if (JsonData.Number(value?["temperature"]) is not { } temperature) {
               continue;
             }
 
-            if (!temperatures.TryGetValue(name, out var history)) {
+            if (!temperatures.TryGetValue(name, out Queue<(double Temperature, double? Target)>? history)) {
               temperatures[name] = history = new();
             }
 
@@ -41,11 +41,7 @@ internal sealed class TelemetryStore(PrinterState state) : BackgroundService {
 
   public void AddGcode(string message, string type) {
     lock (sync) {
-      gcode.Enqueue(new JsonObject {
-        ["message"] = message,
-        ["type"] = type,
-        ["time"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0
-      });
+      gcode.Enqueue(new JsonObject { ["message"] = message, ["type"] = type, ["time"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0 });
       while (gcode.Count > 1000) {
         gcode.Dequeue();
       }
@@ -58,19 +54,15 @@ internal sealed class TelemetryStore(PrinterState state) : BackgroundService {
     }
 
     lock (sync) {
-      return new JsonObject {
-        ["gcode_store"] = new JsonArray(gcode.TakeLast(count).Select(item => item.DeepClone()).ToArray())
-      };
+      return new JsonObject { ["gcode_store"] = new JsonArray(gcode.TakeLast(count).Select(item => item.DeepClone()).ToArray()) };
     }
   }
 
   public JsonObject Temperatures() {
     lock (sync) {
-      var result = new JsonObject();
-      foreach (var (name, history) in temperatures) {
-        var data = new JsonObject {
-          ["temperatures"] = new JsonArray(history.Select(item => JsonValue.Create(item.Temperature)).ToArray())
-        };
+      JsonObject result = new JsonObject();
+      foreach ((string? name, Queue<(double Temperature, double? Target)>? history) in temperatures) {
+        JsonObject data = new JsonObject { ["temperatures"] = new JsonArray(history.Select(item => JsonValue.Create(item.Temperature)).ToArray()) };
         if (history.All(item => item.Target is not null)) {
           data["targets"] = new JsonArray(history.Select(item => JsonValue.Create(item.Target)).ToArray());
         }

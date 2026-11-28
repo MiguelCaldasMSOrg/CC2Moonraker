@@ -14,10 +14,7 @@ internal sealed class BridgeOptions {
   public long MaxUploadBytes { get; set; } = 512 * 1024 * 1024;
   public double MaxNozzleTemperature { get; set; } = 300;
   public double MaxBedTemperature { get; set; } = 110;
-  public string DataDirectory {
-    get; set;
-  } = Path.Combine(
-      Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CC2Moonraker");
+  public string DataDirectory { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CC2Moonraker");
   public List<SlotMapping> SlotMap { get; set; } = [];
   public List<string> TrustedProxies { get; set; } = [];
 
@@ -26,8 +23,7 @@ internal sealed class BridgeOptions {
       throw new InvalidOperationException("Bridge ports must be between 1 and 65535.");
     }
 
-    if (PollSeconds is < 1 or > 60 || RequestTimeoutSeconds is < 1 or > 120 ||
-            ControlTimeoutSeconds is < 1 or > 180) {
+    if (PollSeconds is < 1 or > 60 || RequestTimeoutSeconds is < 1 or > 120 || ControlTimeoutSeconds is < 1 or > 180) {
       throw new InvalidOperationException("Bridge polling/timeout values are out of range.");
     }
 
@@ -51,8 +47,7 @@ internal sealed class BridgeOptions {
       throw new InvalidOperationException("Bridge:PrinterHost must be an IP address or hostname, not a URL.");
     }
 
-    if (SlotMap.Any(slot => slot.Tool < 0 || slot.CanvasId < 0 || slot.TrayId is < 0 or > 3) ||
-            SlotMap.Select(slot => slot.Tool).Distinct().Count() != SlotMap.Count) {
+    if (SlotMap.Any(slot => slot.Tool < 0 || slot.CanvasId < 0 || slot.TrayId is < 0 or > 3) || SlotMap.Select(slot => slot.Tool).Distinct().Count() != SlotMap.Count) {
       throw new InvalidOperationException("SlotMap requires unique nonnegative tools and valid Canvas/tray IDs.");
     }
 
@@ -63,15 +58,9 @@ internal sealed class BridgeOptions {
 }
 
 internal sealed record SlotMapping {
-  public int Tool {
-    get; init;
-  }
-  public int CanvasId {
-    get; init;
-  }
-  public int TrayId {
-    get; init;
-  }
+  public int Tool { get; init; }
+  public int CanvasId { get; init; }
+  public int TrayId { get; init; }
 }
 
 internal sealed class BridgeException(int status, string message, Exception? inner = null) : Exception(message, inner) {

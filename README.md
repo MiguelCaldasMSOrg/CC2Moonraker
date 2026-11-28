@@ -164,12 +164,19 @@ direct-LAN/cloud control has not been verified on stock firmware.
 ## Development
 
 Project-owned C# uses 1TBS, braces around every control-flow body, two-space
-indentation, and no tabs. `.editorconfig` records these rules. Apply them with:
+indentation, no tabs, and explicit types wherever expressible. Optional
+continuations are joined when the resulting line is shorter than 300 characters.
+`.editorconfig` and the syntax-aware wrapping helper record these rules:
 
 ```powershell
-dotnet format style CC2Moonraker.csproj --diagnostics IDE0011 --no-restore
+dotnet format style CC2Moonraker.csproj --diagnostics IDE0008 IDE0011 --no-restore
 dotnet format whitespace CC2Moonraker.csproj --no-restore
+.\scripts\Format-CSharpWrapping.ps1
 ```
+
+Repeat the style command if dependent type conversions expose more `IDE0008`
+diagnostics. CI checks the combined formatter output because Roslyn alone
+re-expands some expressions regardless of the configured line-length threshold.
 
 Install a stable .NET 10 SDK, or open `CC2Moonraker.slnx` in Visual Studio 2026
 with the ASP.NET/web development workload.

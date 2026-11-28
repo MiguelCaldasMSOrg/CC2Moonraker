@@ -4,23 +4,16 @@ using System.Text.Json.Nodes;
 
 namespace CC2Moonraker;
 
-internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc2Printer printer,
-    GcodeFiles files, BridgeDatabase database, GcodeTranslator gcode, TelemetryStore telemetry,
-    BridgeAuthentication authentication, WebSocketHub hub) {
+internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc2Printer printer, GcodeFiles files, BridgeDatabase database, GcodeTranslator gcode, TelemetryStore telemetry, BridgeAuthentication authentication, WebSocketHub hub) {
   public const string Version = "v0.2.0-cc2moonraker";
 
-  public async Task<JsonNode?> InvokeAsync(string method, JsonObject parameters, WebSocketHub.Client? client,
-      CancellationToken cancellationToken) {
+  public async Task<JsonNode?> InvokeAsync(string method, JsonObject parameters, WebSocketHub.Client? client, CancellationToken cancellationToken) {
     switch (method) {
       case "server.info":
         return ServerInfo();
       case "server.config":
         return new JsonObject {
-          ["config"] = new JsonObject {
-            ["file_manager"] = new JsonObject { ["queue_gcode_uploads"] = false },
-            ["authorization"] = new JsonObject { ["force_logins"] = authentication.Required },
-            ["server"] = new JsonObject { ["max_upload_size"] = options.MaxUploadBytes / 1024 / 1024 }
-          },
+          ["config"] = new JsonObject { ["file_manager"] = new JsonObject { ["queue_gcode_uploads"] = false }, ["authorization"] = new JsonObject { ["force_logins"] = authentication.Required }, ["server"] = new JsonObject { ["max_upload_size"] = options.MaxUploadBytes / 1024 / 1024 } },
           ["orig"] = new JsonObject(),
           ["files"] = new JsonArray()
         };
@@ -34,7 +27,7 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
       case "server.websocket.id":
         return new JsonObject { ["websocket_id"] = client?.Id ?? throw new BridgeException(400, "WebSocket required.") };
       case "printer.info":
-        var info = Connected();
+        PrinterSnapshot info = Connected();
         return new JsonObject {
           ["state"] = info.KlippyState,
           ["state_message"] = info.Message,
@@ -45,16 +38,12 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
       case "printer.objects.list":
         return new JsonObject { ["objects"] = new JsonArray(Connected().Objects.Select(item => JsonValue.Create(item.Key)).ToArray()) };
       case "printer.objects.query":
-        var snapshot = Connected();
-        return new JsonObject {
-          ["status"] = JsonData.Filter(snapshot.Objects, Selection(parameters)),
-          ["eventtime"] = snapshot.EventTime
-        };
+        PrinterSnapshot snapshot = Connected();
+        return new JsonObject { ["status"] = JsonData.Filter(snapshot.Objects, Selection(parameters)), ["eventtime"] = snapshot.EventTime };
       case "printer.objects.subscribe":
         return hub.Subscribe(client, Selection(parameters));
       case "printer.gcode.help":
-        return new JsonObject(GcodeTranslator.Commands().Select(item =>
-            new KeyValuePair<string, JsonNode?>(item.Key, item.Value?["help"]?.DeepClone())));
+        return new JsonObject(GcodeTranslator.Commands().Select(item => new KeyValuePair<string, JsonNode?>(item.Key, item.Value?["help"]?.DeepClone())));
       case "printer.gcode.script":
         await gcode.ExecuteAsync(JsonData.RequiredString(parameters, "script"), cancellationToken);
         return JsonValue.Create("ok");
@@ -64,11 +53,7 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
       case "printer.print.pause":
       case "printer.print.resume":
       case "printer.print.cancel":
-        await gcode.ExecuteAsync(method switch {
-          "printer.print.pause" => "PAUSE",
-          "printer.print.resume" => "RESUME",
-          _ => "CANCEL_PRINT"
-        }, cancellationToken);
+        await gcode.ExecuteAsync(method switch { "printer.print.pause" => "PAUSE", "printer.print.resume" => "RESUME", _ => "CANCEL_PRINT" }, cancellationToken);
         return JsonValue.Create("ok");
       case "printer.emergency_stop":
       case "printer.restart":
@@ -88,17 +73,17 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
       case "server.files.metascan":
         return files.Metadata(JsonData.RequiredString(parameters, "filename"));
       case "server.files.post_directory":
-        var directory = files.MakeDirectory(JsonData.RequiredString(parameters, "path"));
+        JsonObject directory = files.MakeDirectory(JsonData.RequiredString(parameters, "path"));
         hub.Notify("notify_filelist_changed", directory);
         return directory;
       case "server.files.delete_file":
-        var deleted = await files.DeleteAsync(JsonData.RequiredString(parameters, "path"), cancellationToken);
+        JsonObject deleted = await files.DeleteAsync(JsonData.RequiredString(parameters, "path"), cancellationToken);
         hub.Notify("notify_filelist_changed", deleted);
         return deleted;
       case "server.database.list":
         return new JsonObject { ["namespaces"] = database.Namespaces() };
       case "server.database.get_item":
-        var space = JsonData.RequiredString(parameters, "namespace");
+        string space = JsonData.RequiredString(parameters, "namespace");
         if (space == "lane_data") {
           return CanvasLanes();
         }
@@ -109,11 +94,9 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
           throw new BridgeException(400, "Database value is required.");
         }
 
-        return database.Write(JsonData.RequiredString(parameters, "namespace"),
-                    JsonData.RequiredString(parameters, "key"), parameters["value"]);
+        return database.Write(JsonData.RequiredString(parameters, "namespace"), JsonData.RequiredString(parameters, "key"), parameters["value"]);
       case "server.database.delete_item":
-        return database.Write(JsonData.RequiredString(parameters, "namespace"),
-            JsonData.RequiredString(parameters, "key"), null, true);
+        return database.Write(JsonData.RequiredString(parameters, "namespace"), JsonData.RequiredString(parameters, "key"), null, true);
       case "server.temperature_store":
         return telemetry.Temperatures();
       case "server.gcode_store":
@@ -127,14 +110,9 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
       case "machine.system_info":
         return SystemInfo();
       case "machine.proc_stats":
-        using (var process = Process.GetCurrentProcess()) {
+        using (Process process = Process.GetCurrentProcess()) {
           return new JsonObject {
-            ["moonraker_stats"] = new JsonObject {
-              ["time"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0,
-              ["memory"] = process.WorkingSet64 / 1024,
-              ["mem_units"] = "kB",
-              ["cpu_time"] = process.TotalProcessorTime.TotalSeconds
-            },
+            ["moonraker_stats"] = new JsonObject { ["time"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0, ["memory"] = process.WorkingSet64 / 1024, ["mem_units"] = "kB", ["cpu_time"] = process.TotalProcessorTime.TotalSeconds },
             ["system_uptime"] = Environment.TickCount64 / 1000.0,
             ["cpu_temp"] = null,
             ["throttled_state"] = null,
@@ -163,7 +141,7 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
   }
 
   private PrinterSnapshot Connected() {
-    var snapshot = state.Snapshot();
+    PrinterSnapshot snapshot = state.Snapshot();
     if (!snapshot.Connected) {
       throw new BridgeException(503, snapshot.Message);
     }
@@ -172,10 +150,8 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
   }
 
   public static JsonObject Selection(JsonObject parameters) {
-    var selection = JsonData.Object(parameters["objects"], "objects");
-    if (selection.Count > 128 || selection.Any(item => item.Key.Length > 128 ||
-        item.Value is not null && (item.Value is not JsonArray fields || fields.Count > 128 ||
-            fields.Any(field => JsonData.String(field) is null)))) {
+    JsonObject selection = JsonData.Object(parameters["objects"], "objects");
+    if (selection.Count > 128 || selection.Any(item => item.Key.Length > 128 || item.Value is not null && (item.Value is not JsonArray fields || fields.Count > 128 || fields.Any(field => JsonData.String(field) is null)))) {
       throw new BridgeException(400, "Invalid printer object selection.");
     }
 
@@ -183,7 +159,7 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
   }
 
   private JsonObject ServerInfo() {
-    var snapshot = state.Snapshot();
+    PrinterSnapshot snapshot = state.Snapshot();
     return new JsonObject {
       ["klippy_connected"] = snapshot.Connected,
       ["klippy_state"] = snapshot.KlippyState,
@@ -200,25 +176,25 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
   }
 
   private JsonObject CanvasLanes() {
-    var canvas = Connected().Canvas["canvas_list"] as JsonArray;
+    JsonArray? canvas = Connected().Canvas["canvas_list"] as JsonArray;
     if (canvas is null) {
       throw new BridgeException(404, "Canvas inventory is not available.");
     }
 
-    var lanes = new JsonObject();
-    foreach (var unit in canvas.OfType<JsonObject>()) {
-      var unitId = JsonData.Integer(unit["canvas_id"]);
+    JsonObject lanes = new JsonObject();
+    foreach (JsonObject unit in canvas.OfType<JsonObject>()) {
+      int? unitId = JsonData.Integer(unit["canvas_id"]);
       if (unitId is null || JsonData.Integer(unit["connected"]) != 1 || unit["tray_list"] is not JsonArray trays) {
         continue;
       }
 
-      foreach (var tray in trays.OfType<JsonObject>()) {
-        var trayId = JsonData.Integer(tray["tray_id"]);
+      foreach (JsonObject tray in trays.OfType<JsonObject>()) {
+        int? trayId = JsonData.Integer(tray["tray_id"]);
         if (trayId is null) {
           continue;
         }
 
-        var lane = unitId.Value * 4 + trayId.Value;
+        int lane = unitId.Value * 4 + trayId.Value;
         lanes["lane" + lane] = new JsonObject {
           ["lane"] = lane.ToString(System.Globalization.CultureInfo.InvariantCulture),
           ["color"] = JsonData.String(tray["filament_color"]),
@@ -232,12 +208,7 @@ internal sealed class MoonrakerApi(BridgeOptions options, PrinterState state, Cc
 
   private static JsonObject SystemInfo() => new() {
     ["system_info"] = new JsonObject {
-      ["cpu_info"] = new JsonObject {
-        ["cpu_count"] = Environment.ProcessorCount,
-        ["bits"] = Environment.Is64BitProcess ? "64bit" : "32bit",
-        ["processor"] = RuntimeInformation.ProcessArchitecture.ToString(),
-        ["model"] = RuntimeInformation.OSDescription
-      },
+      ["cpu_info"] = new JsonObject { ["cpu_count"] = Environment.ProcessorCount, ["bits"] = Environment.Is64BitProcess ? "64bit" : "32bit", ["processor"] = RuntimeInformation.ProcessArchitecture.ToString(), ["model"] = RuntimeInformation.OSDescription },
       ["distribution"] = new JsonObject { ["name"] = RuntimeInformation.OSDescription, ["id"] = "cc2moonraker-host" },
       ["service_state"] = new JsonObject(),
       ["virtualization"] = new JsonObject { ["virt_type"] = "unknown" },

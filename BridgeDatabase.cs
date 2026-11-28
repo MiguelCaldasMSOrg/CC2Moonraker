@@ -10,11 +10,7 @@ internal sealed class BridgeDatabase {
   public BridgeDatabase(BridgeOptions options) {
     Directory.CreateDirectory(options.DataDirectory);
     filename = Path.Combine(options.DataDirectory, "database.json");
-    data = File.Exists(filename) ? JsonData.ParseObject(File.ReadAllText(filename)) : new JsonObject {
-      ["mainsail"] = new JsonObject(),
-      ["maintenance"] = new JsonObject(),
-      ["reminders"] = new JsonObject()
-    };
+    data = File.Exists(filename) ? JsonData.ParseObject(File.ReadAllText(filename)) : new JsonObject { ["mainsail"] = new JsonObject(), ["maintenance"] = new JsonObject(), ["reminders"] = new JsonObject() };
   }
 
   public JsonArray Namespaces() {
@@ -31,7 +27,7 @@ internal sealed class BridgeDatabase {
         throw new BridgeException(404, "Database namespace not found.");
       }
 
-      foreach (var part in Parts(key)) {
+      foreach (string part in Parts(key)) {
         if (value is not JsonObject item || !item.ContainsKey(part)) {
           throw new BridgeException(404, "Database key not found.");
         }
@@ -44,13 +40,13 @@ internal sealed class BridgeDatabase {
 
   public JsonObject Write(string space, string key, JsonNode? value, bool delete = false) {
     Validate(space);
-    var parts = Parts(key);
+    string[] parts = Parts(key);
     if (parts.Length == 0) {
       throw new BridgeException(400, "Database writes require a key.");
     }
 
     lock (sync) {
-      var next = (JsonObject)data.DeepClone();
+      JsonObject next = (JsonObject)data.DeepClone();
       if (next[space] is not JsonObject current) {
         if (delete) {
           throw new BridgeException(404, "Database namespace not found.");
@@ -59,7 +55,7 @@ internal sealed class BridgeDatabase {
         current = new JsonObject();
         next[space] = current;
       }
-      foreach (var part in parts[..^1]) {
+      foreach (string part in parts[..^1]) {
         if (current[part] is not JsonObject child) {
           if (delete) {
             throw new BridgeException(404, "Database key not found.");
@@ -70,19 +66,19 @@ internal sealed class BridgeDatabase {
         }
         current = child;
       }
-      var name = parts[^1];
+      string name = parts[^1];
       if (delete && !current.ContainsKey(name)) {
         throw new BridgeException(404, "Database key not found.");
       }
 
-      var returnedValue = delete ? current[name]?.DeepClone() : value?.DeepClone();
+      JsonNode? returnedValue = delete ? current[name]?.DeepClone() : value?.DeepClone();
       if (delete) {
         current.Remove(name);
       } else {
         current[name] = value?.DeepClone();
       }
 
-      var temporary = filename + "." + Guid.NewGuid().ToString("N") + ".tmp";
+      string temporary = filename + "." + Guid.NewGuid().ToString("N") + ".tmp";
       try {
         File.WriteAllText(temporary, next.ToJsonString());
         if (!OperatingSystem.IsWindows()) {
@@ -101,8 +97,7 @@ internal sealed class BridgeDatabase {
   }
 
   private static void Validate(string space) {
-    if (space.Length is 0 or > 100 || space.StartsWith('_') ||
-        space.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '-' and not '_')) {
+    if (space.Length is 0 or > 100 || space.StartsWith('_') || space.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not '-' and not '_')) {
       throw new BridgeException(400, "Invalid database namespace.");
     }
   }
@@ -112,7 +107,7 @@ internal sealed class BridgeDatabase {
       return [];
     }
 
-    var parts = key.Split('.');
+    string[] parts = key.Split('.');
     if (key.Length > 500 || parts.Any(part => part.Length == 0)) {
       throw new BridgeException(400, "Invalid database key.");
     }

@@ -53,9 +53,14 @@ jobs:
 
       - name: Check C# formatting
         run: |
-          dotnet format style CC2Moonraker.csproj --diagnostics IDE0011 --severity info --no-restore --verify-no-changes --verbosity minimal
+          & (Join-Path scripts Test-CSharpWrapping.ps1)
+          dotnet format style CC2Moonraker.csproj --diagnostics IDE0008 IDE0011 --severity info --no-restore --verify-no-changes --verbosity minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet format whitespace CC2Moonraker.csproj --no-restore --verify-no-changes --verbosity minimal
+          # Roslyn alone always expands some expressions, regardless of max_line_length.
+          dotnet format whitespace CC2Moonraker.csproj --no-restore --verbosity minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path scripts Format-CSharpWrapping.ps1)
+          git diff --exit-code -- '*.cs'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish self-contained executables

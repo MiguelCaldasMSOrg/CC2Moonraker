@@ -9,41 +9,38 @@ internal sealed class EmbeddedWeb {
   private readonly Dictionary<string, Asset> assets = new(StringComparer.Ordinal);
 
   public EmbeddedWeb() {
-    var types = new FileExtensionContentTypeProvider();
-    using var stream = Resource("mainsail.zip");
-    using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
-    foreach (var entry in archive.Entries) {
+    FileExtensionContentTypeProvider types = new FileExtensionContentTypeProvider();
+    using Stream stream = Resource("mainsail.zip");
+    using ZipArchive archive = new ZipArchive(stream, ZipArchiveMode.Read);
+    foreach (ZipArchiveEntry entry in archive.Entries) {
       if (entry.Name.Length == 0) {
         continue;
       }
 
-      using var input = entry.Open();
-      using var output = new MemoryStream();
+      using Stream input = entry.Open();
+      using MemoryStream output = new MemoryStream();
       input.CopyTo(output);
-      types.TryGetContentType(entry.FullName, out var contentType);
+      types.TryGetContentType(entry.FullName, out string? contentType);
       assets.Add("/" + entry.FullName, new(output.ToArray(), contentType ?? "application/octet-stream"));
     }
   }
 
   public IResult Serve(HttpContext context) {
-    var path = context.Request.Path.Value ?? "/";
+    string path = context.Request.Path.Value ?? "/";
     if (path == "/") {
       path = "/index.html";
     }
 
-    if (!assets.TryGetValue(path, out var asset)) {
+    if (!assets.TryGetValue(path, out Asset? asset)) {
       if (Path.HasExtension(path)) {
         return Results.NotFound();
       }
 
       asset = assets["/index.html"];
     }
-    context.Response.Headers.CacheControl = path is "/index.html" or "/config.json" or "/sw.js"
-        ? "no-store" : "public, max-age=3600";
+    context.Response.Headers.CacheControl = path is "/index.html" or "/config.json" or "/sw.js" ? "no-store" : "public, max-age=3600";
     return Results.Bytes(asset.Bytes, asset.ContentType);
   }
 
-  public static Stream Resource(string name) => Assembly.GetExecutingAssembly()
-      .GetManifestResourceStream("CC2Moonraker." + name) ??
-      throw new InvalidOperationException($"Embedded resource '{name}' is missing.");
+  public static Stream Resource(string name) => Assembly.GetExecutingAssembly().GetManifestResourceStream("CC2Moonraker." + name) ?? throw new InvalidOperationException($"Embedded resource '{name}' is missing.");
 }

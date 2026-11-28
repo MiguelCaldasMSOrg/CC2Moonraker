@@ -15,19 +15,10 @@ internal sealed class WebSocketHub : IDisposable {
     public JsonObject Subscription { get; set; } = new();
     public JsonObject LastStatus { get; set; } = new();
     public string Name { get; set; } = "";
-    public bool SubscriptionPending {
-      get; set;
-    }
-    public JsonObject? PendingStatus {
-      get; set;
-    }
-    public long LastVersion {
-      get; set;
-    }
-    public Channel<JsonNode> Outgoing {
-      get;
-    } = Channel.CreateBounded<JsonNode>(
-        new BoundedChannelOptions(64) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+    public bool SubscriptionPending { get; set; }
+    public JsonObject? PendingStatus { get; set; }
+    public long LastVersion { get; set; }
+    public Channel<JsonNode> Outgoing { get; } = Channel.CreateBounded<JsonNode>(new BoundedChannelOptions(64) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
   }
 
   private readonly ConcurrentDictionary<long, Client> clients = new();
@@ -52,12 +43,12 @@ internal sealed class WebSocketHub : IDisposable {
       throw new BridgeException(400, "Subscriptions require an associated WebSocket connection.");
     }
 
-    var snapshot = state.Snapshot();
+    PrinterSnapshot snapshot = state.Snapshot();
     if (!snapshot.Connected) {
       throw new BridgeException(503, snapshot.Message);
     }
 
-    var filtered = JsonData.Filter(snapshot.Objects, selection);
+    JsonObject filtered = JsonData.Filter(snapshot.Objects, selection);
     client.Subscription = (JsonObject)selection.DeepClone();
     client.LastStatus = (JsonObject)filtered.DeepClone();
     client.SubscriptionPending = true;
@@ -66,7 +57,7 @@ internal sealed class WebSocketHub : IDisposable {
   }
 
   public void Notify(string method, JsonNode? parameter) {
-    foreach (var client in clients.Values) {
+    foreach (Client client in clients.Values) {
       Enqueue(client, Notification(method, new JsonArray(parameter?.DeepClone())));
     }
   }
@@ -83,14 +74,9 @@ internal sealed class WebSocketHub : IDisposable {
     }
 
     lastVersion = snapshot.Version;
-    var lifecycle = snapshot.KlippyState != lastKlippyState ? snapshot.KlippyState switch {
-      "ready" => "notify_klippy_ready",
-      "disconnected" => "notify_klippy_disconnected",
-      "shutdown" => "notify_klippy_shutdown",
-      _ => null
-    } : null;
+    string? lifecycle = snapshot.KlippyState != lastKlippyState ? snapshot.KlippyState switch { "ready" => "notify_klippy_ready", "disconnected" => "notify_klippy_disconnected", "shutdown" => "notify_klippy_shutdown", _ => null } : null;
     lastKlippyState = snapshot.KlippyState;
-    foreach (var client in clients.Values) {
+    foreach (Client client in clients.Values) {
       lock (client.Sync) {
         if (snapshot.Version <= client.LastVersion) {
           continue;
@@ -105,13 +91,13 @@ internal sealed class WebSocketHub : IDisposable {
           continue;
         }
 
-        var filtered = JsonData.Filter(snapshot.Objects, client.Subscription);
+        JsonObject filtered = JsonData.Filter(snapshot.Objects, client.Subscription);
         if (JsonNode.DeepEquals(filtered, client.LastStatus)) {
           continue;
         }
 
         client.LastStatus = (JsonObject)filtered.DeepClone();
-        var notification = Notification("notify_status_update", new(filtered, JsonValue.Create(snapshot.EventTime)));
+        JsonObject notification = Notification("notify_status_update", new(filtered, JsonValue.Create(snapshot.EventTime)));
         if (client.SubscriptionPending) {
           client.PendingStatus = notification;
         } else {
@@ -122,15 +108,15 @@ internal sealed class WebSocketHub : IDisposable {
   }
 
   public async Task ServeAsync(HttpContext context, MoonrakerApi api) {
-    using var socket = await context.WebSockets.AcceptWebSocketAsync();
-    var client = new Client(Interlocked.Increment(ref nextClient), socket);
+    using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
+    Client client = new Client(Interlocked.Increment(ref nextClient), socket);
     clients.TryAdd(client.Id, client);
-    using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-    var sender = SendAsync(client, lifetime.Token);
-    var buffer = new byte[16 * 1024];
+    using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+    Task sender = SendAsync(client, lifetime.Token);
+    byte[] buffer = new byte[16 * 1024];
     try {
       while (!lifetime.IsCancellationRequested && socket.State == WebSocketState.Open) {
-        using var message = new MemoryStream();
+        using MemoryStream message = new MemoryStream();
         WebSocketReceiveResult frame;
         do {
           frame = await socket.ReceiveAsync(buffer, lifetime.Token);
@@ -150,8 +136,7 @@ internal sealed class WebSocketHub : IDisposable {
         } while (!frame.EndOfMessage);
         JsonNode? input;
         try {
-          input = JsonNode.Parse(new UTF8Encoding(false, true).GetString(message.ToArray()),
-              documentOptions: new JsonDocumentOptions { MaxDepth = 32 });
+          input = JsonNode.Parse(new UTF8Encoding(false, true).GetString(message.ToArray()), documentOptions: new JsonDocumentOptions { MaxDepth = 32 });
         } catch (Exception error) when (error is JsonException or DecoderFallbackException) {
           Enqueue(client, Error(null, -32700, "Parse error."));
           continue;
@@ -161,8 +146,8 @@ internal sealed class WebSocketHub : IDisposable {
             Enqueue(client, Error(null, -32600, "Invalid JSON-RPC batch."));
             continue;
           }
-          var responses = new JsonArray();
-          foreach (var request in batch) {
+          JsonArray responses = new JsonArray();
+          foreach (JsonNode? request in batch) {
             if (await ProcessAsync(request, client, api, lifetime.Token) is { } response) {
               responses.Add(response);
             }
@@ -193,7 +178,7 @@ internal sealed class WebSocketHub : IDisposable {
       } catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { } catch (WebSocketException error) { logger.LogDebug(error, "WebSocket sender disconnected."); }
       if (socket.State is WebSocketState.Open or WebSocketState.CloseReceived) {
         try {
-          using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+          using CancellationTokenSource timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
           await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "Closing", timeout.Token);
         } catch (Exception error) when (error is WebSocketException or OperationCanceledException) {
           logger.LogDebug(error, "WebSocket close handshake did not complete.");
@@ -203,24 +188,22 @@ internal sealed class WebSocketHub : IDisposable {
   }
 
   private async Task<JsonObject?> ProcessAsync(JsonNode? input, Client client, MoonrakerApi api, CancellationToken token) {
-    if (input is not JsonObject request || JsonData.String(request["jsonrpc"]) != "2.0" ||
-        JsonData.String(request["method"]) is not { Length: > 0 } method ||
-        (request["params"] is not null && request["params"] is not JsonObject) ||
+    if (input is not JsonObject request || JsonData.String(request["jsonrpc"]) != "2.0" || JsonData.String(request["method"]) is not { Length: > 0 } method || (request["params"] is not null && request["params"] is not JsonObject) ||
         (request["id"] is not null && JsonData.String(request["id"]) is null && JsonData.Number(request["id"]) is null)) {
       return Error(null, -32600, "Invalid JSON-RPC request.");
     }
 
-    var notification = !request.ContainsKey("id");
-    var id = request["id"];
+    bool notification = !request.ContainsKey("id");
+    JsonNode? id = request["id"];
     try {
-      var parameters = request["params"] as JsonObject ?? new();
+      JsonObject parameters = request["params"] as JsonObject ?? new();
       if (method == "printer.objects.subscribe") {
         lock (client.Sync) {
-          var result = Subscribe(client, MoonrakerApi.Selection(parameters));
+          JsonObject result = Subscribe(client, MoonrakerApi.Selection(parameters));
           return notification ? null : Success(id, result);
         }
       }
-      var value = await api.InvokeAsync(method, parameters, client, token);
+      JsonNode? value = await api.InvokeAsync(method, parameters, client, token);
       return notification ? null : Success(id, value);
     } catch (BridgeException error) {
       logger.LogInformation("Moonraker method {Method} rejected: {Reason}", method, error.Message);
@@ -232,9 +215,8 @@ internal sealed class WebSocketHub : IDisposable {
   }
 
   private static async Task SendAsync(Client client, CancellationToken token) {
-    await foreach (var message in client.Outgoing.Reader.ReadAllAsync(token)) {
-      await client.Socket.SendAsync(Encoding.UTF8.GetBytes(message.ToJsonString()).AsMemory(),
-                WebSocketMessageType.Text, true, token);
+    await foreach (JsonNode message in client.Outgoing.Reader.ReadAllAsync(token)) {
+      await client.Socket.SendAsync(Encoding.UTF8.GetBytes(message.ToJsonString()).AsMemory(), WebSocketMessageType.Text, true, token);
     }
   }
 
@@ -247,23 +229,9 @@ internal sealed class WebSocketHub : IDisposable {
     client.Socket.Abort();
   }
 
-  private static JsonObject Notification(string method, JsonArray parameters) =>
-      new() {
-        ["jsonrpc"] = "2.0",
-        ["method"] = method,
-        ["params"] = parameters
-      };
-  private static JsonObject Success(JsonNode? id, JsonNode? result) =>
-      new() {
-        ["jsonrpc"] = "2.0",
-        ["id"] = id?.DeepClone(),
-        ["result"] = result
-      };
-  private static JsonObject Error(JsonNode? id, int code, string message) => new() {
-    ["jsonrpc"] = "2.0",
-    ["id"] = id?.DeepClone(),
-    ["error"] = new JsonObject { ["code"] = code, ["message"] = message }
-  };
+  private static JsonObject Notification(string method, JsonArray parameters) => new() { ["jsonrpc"] = "2.0", ["method"] = method, ["params"] = parameters };
+  private static JsonObject Success(JsonNode? id, JsonNode? result) => new() { ["jsonrpc"] = "2.0", ["id"] = id?.DeepClone(), ["result"] = result };
+  private static JsonObject Error(JsonNode? id, int code, string message) => new() { ["jsonrpc"] = "2.0", ["id"] = id?.DeepClone(), ["error"] = new JsonObject { ["code"] = code, ["message"] = message } };
 
   public void Dispose() => state.Changed -= OnState;
 }
